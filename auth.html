@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ 'Create account' if mode == 'register' else 'Sign in' }} · E-Cycle AI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <div class="brand-mark">♻</div>
+    <p class="eyebrow">SMART E-WASTE INTELLIGENCE</p>
+    <h1>{{ 'Create your account' if mode == 'register' else 'Welcome back' }}</h1>
+    <p class="muted">Scan smarter. Recover better. Protect our planet.</p>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <form method="post" class="auth-form">
+      <label>Username</label><input name="username" minlength="3" required autocomplete="username" placeholder="Choose a username">
+      <label>Password</label><input name="password" type="password" minlength="8" required autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}" placeholder="At least 8 characters">
+      <button class="btn primary full" type="submit">{{ 'Create account' if mode == 'register' else 'Sign in' }}</button>
+    </form>
+    <p class="muted small">{% if mode == 'register' %}Already registered? <a href="{{ url_for('login') }}">Sign in</a>{% else %}New to E-Cycle AI? <a href="{{ url_for('register') }}">Create an account</a>{% endif %}</p>
+    <p class="tiny muted">Starter build: accounts and scan history are stored on this server.</p>
+  </main>
+</body>
+</html>
