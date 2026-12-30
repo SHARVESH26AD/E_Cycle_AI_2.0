@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: E_Cycle_AI_2.0
+    runtime: python
+    region: virginia
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    autoDeployTrigger: commit
