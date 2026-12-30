@@ -133,7 +133,7 @@ def analyse_image(path):
         }
 
     try:
-        results = model.predict(source=str(path), conf=0.35, verbose=False)
+        results = model.predict(source=str(path), conf=0.12, iou=0.55, imgsz=960, max_det=100, augment=True, verbose=False)
         detections = []
         for result in results:
             names = result.names
