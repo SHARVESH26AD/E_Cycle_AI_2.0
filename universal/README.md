@@ -1,48 +1,35 @@
 # E-Cycle AI — Universal rebuild
 
-A responsive multi-page E-Waste intelligence prototype for desktop monitors, laptops, tablets and phones.
+Responsive e-waste inspection prototype for desktop, tablet and mobile.
 
-## Included
-- Separate Dashboard, Live Inspection, AI Conversation, Memory & History, Analytics and Settings pages.
-- Responsive desktop/tablet/mobile navigation.
-- Adult-style Eco companion with idle motion, blinking, speech-mouth animation and page-aware gestures.
-- Camera preview and two-second frame sampling.
-- Ultralytics YOLO inference endpoint using `model.track(..., tracker="bytetrack.yaml", persist=True)`.
-- Browser-local IndexedDB storage for inspection images, detection summaries, chat threads and attached chat images.
-- INR reference ranges for a limited list of recognised classes.
-- Browser speech input/output using installed device voices.
+## Detection
+- Uses Ultralytics YOLO + ByteTrack.
+- If `models/ewaste_best.pt` (or `EWASTE_MODEL_PATH`) exists, it loads that specialist model.
+- Otherwise it automatically downloads and runs the free pretrained YOLOv8n COCO model. This can detect some ordinary visible objects such as laptops, cell phones, TVs, keyboards and mice. It is a useful baseline, **not** an e-waste-trained model.
+- Component-level and damage detection (PCB, battery, swollen battery, cracked display, copper wire, etc.) requires a labelled specialist dataset and trained weights. The app must not claim these are detected unless the model contains those classes.
+- API routes: `/api/health`, `/api/inspect`, `/api/inspect-frame`, `/api/model`.
 
-## Important model requirement
-No trained E-Waste model weights are included. Upload a compatible Ultralytics `.pt` model in Settings. The model must be trained on your own labelled e-waste dataset. A generic COCO YOLO model is not an e-waste classifier.
+## Free prototype features
+- Dashboard, live inspection, AI conversation, history, analytics and settings.
+- Camera sampling every two seconds, with non-overlapping inference requests.
+- Local IndexedDB memory for images, inspections and chat threads.
+- Browser speech recognition and speech synthesis.
+- Text translation through Google's public web translation endpoint when available; it may be rate-limited or unavailable. Voice quality and language depend on device-installed voices.
+- Indicative INR reference bands only; not live scrap-market quotations.
 
-For deeper identification, include separate classes such as:
-- Device: laptop, mobile_phone, monitor, printer, router, charger, battery_pack
-- Components: pcb, motherboard, ram, ssd, hdd, display_panel, copper_wire, aluminium_heatsink, fan, connector, speaker, camera_module
-- Visible condition: cracked_screen, swollen_battery, corroded_board, burnt_component, broken_connector, missing_component
-
-Only classes actually present in the uploaded model can be reported. Hidden/internal components cannot be inferred from a distant exterior image. Damage classes need close-up training examples and validation. Treat any battery hazard as a reason for trained human review, not as an automated safety clearance.
-
-## Run locally (no paid AI API required)
-Use Python 3.12 and a computer with enough RAM for PyTorch and your chosen YOLO model.
-
+## Run locally
+Python 3.12 recommended:
 ```bash
 cd universal
 python -m venv .venv
-# Windows:
-.venv\\Scripts\\activate
-# macOS/Linux:
-source .venv/bin/activate
+# Windows: .venv\\Scripts\\activate
+# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python app.py
-```
+``
 
-Open `http://127.0.0.1:5000`. Upload your trained `.pt` file from Settings. For production, set `EWASTE_MODEL_PATH` to the model file path and `YOLO_CONF` to a validated confidence threshold.
+## Model training
+To identify e-waste components and visible damage, train a YOLO model on labelled images with train/validation/test splits, multiple camera angles, lighting conditions, backgrounds and object scales. Include separate labels for every component/condition. Place the resulting Ultralytics `.pt` file at `universal/models/ewaste_best.pt` or set `EWASTE_MODEL_PATH`.
 
-## Free hosting limitations
-The Render Free service is suitable for the responsive interface and light testing. PyTorch/YOLO inference can exceed free-instance RAM/CPU limits, and uploaded model files on an ephemeral filesystem may disappear after a restart. For reliable always-on conveyor inference, run the model on a local edge computer near the camera or use a suitable persistent compute host. The browser's two-second sampling does not guarantee every fast-moving object is captured.
-
-## Memory and language
-Chat/image memory is stored in the current browser's IndexedDB. It does not sync between a phone and laptop or survive clearing that browser's site data. Voice recognition and speech use browser/device language packs; the selector is not a promise of full translation in every language.
-
-## Value estimates
-The built-in INR values are broad indicative reference bands for a few labels, not live market prices, resale quotes or guaranteed scrap value. Actual recovery value depends on mass, material grade, purity, damage, location and buyer.
+## Hosting constraints
+Render Free is suitable for a prototype, but CPU inference can be slow and memory-limited. Files uploaded to an ephemeral filesystem may disappear after restart. Two-second sampling is not a guarantee that every fast-moving conveyor item will be captured. For reliable conveyor operation, use an edge computer near the camera and a validated specialist model.
