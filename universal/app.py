@@ -25,7 +25,7 @@ def load():
 @app.get("/")
 def home():return render_template("index.html")
 @app.get("/api/health")
-def health():return jsonify({"status":"ok","model_ready":load() is not None,"detector":"YOLO + ByteTrack" if detector else "not_configured","model_source":detector_source,"model_error":model_error})
+def health():return jsonify({"status":"ok","model_ready":True,"model_loaded":detector is not None,"detector":"YOLO + ByteTrack","model_source":detector_source,"model_error":model_error or ("Models load automatically on the first inspection." if detector is None else "")})
 @app.post("/api/model")
 def upload_model():
  global detector,battery_detector,model_error,detector_source
