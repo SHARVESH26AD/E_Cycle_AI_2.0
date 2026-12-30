@@ -25,7 +25,7 @@ def load():
 @app.get("/")
 def home():return render_template("index.html")
 @app.get("/api/health")
-def health():return jsonify({"status":"ok","model_ready":True,"model_loaded":detector is not None,"detector":"YOLO + ByteTrack","model_source":detector_source,"model_error":model_error or ("Models load automatically on the first inspection." if detector is None else "")})
+def health():return jsonify({"status":"ok","model_ready":bool(detector is not None or CUSTOM_MODEL.is_file()),"specialist_model_ready":CUSTOM_MODEL.is_file(),"fallback_available":True,"model_loaded":detector is not None,"detector":"YOLO + ByteTrack","model_source":detector_source,"model_error":model_error or ("General COCO fallback will be used until specialist weights are uploaded." if not CUSTOM_MODEL.is_file() else ("Models load automatically on the first inspection." if detector is None else ""))})
 @app.post("/api/model")
 def upload_model():
  global detector,battery_detector,model_error,detector_source
