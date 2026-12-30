@@ -45,7 +45,7 @@ def inspect():
   import numpy as np,io
   from PIL import Image
   frame=np.array(Image.open(io.BytesIO(f.read())).convert("RGB"))
-  results=y.track(source=frame,persist=True,tracker="bytetrack.yaml",conf=float(os.getenv("YOLO_CONF","0.15")),imgsz=416,max_det=60,verbose=False)
+  results=y.track(source=frame,persist=True,tracker="bytetrack.yaml",conf=float(os.getenv("YOLO_CONF","0.15")),imgsz=int(os.getenv("YOLO_IMGSZ","416")),max_det=60,verbose=False)
   out=[]
   for r in results:
    for b in (r.boxes or []):
@@ -54,7 +54,7 @@ def inspect():
     out.append({"label":label,"confidence":conf,"track_id":tid,"bbox":[round(float(x),1) for x in b.xyxy[0].tolist()],"value_inr":{"low":p[0],"high":p[1]} if p else None})
   if battery_detector:
    try:
-    br=battery_detector.predict(source=frame,conf=0.18,imgsz=416,max_det=30,verbose=False)
+    br=battery_detector.predict(source=frame,conf=0.18,imgsz=int(os.getenv("YOLO_IMGSZ","416")),max_det=30,verbose=False)
     for r in br:
      for b in (r.boxes or []):
       cls=int(b.cls[0].item());label=str(r.names.get(cls,cls));conf=float(b.conf[0].item())
