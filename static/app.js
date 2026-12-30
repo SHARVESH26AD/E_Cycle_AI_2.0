@@ -23,3 +23,17 @@ loadHistory();
 function openPage(page){document.querySelectorAll('.page').forEach(el=>el.classList.toggle('active',el.id==='page-'+page));document.querySelectorAll('.nav').forEach(el=>el.classList.toggle('active',el.dataset.page===page));if(page==='history'||page==='analytics')loadHistory();window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>openPage(button.dataset.page)));$('historyShortcut').addEventListener('click',e=>{e.preventDefault();openPage('history')});
 fetch('/api/health').then(r=>r.json()).then(d=>$('modelState').textContent=d.model_configured?'MODEL INSTALLED':'MODEL NOT INSTALLED').catch(()=>$('modelState').textContent='STATUS UNAVAILABLE');
+
+
+// Companion motion: reacts to scans, speech, microphone use and pointer focus.
+const robot=$('robotFigure');
+let robotTalkTimer=null;
+function robotMood(mood='idle'){if(!robot)return;robot.classList.remove('is-talking','is-thinking','is-happy','is-scanning','is-listening');if(mood!=='idle')robot.classList.add('is-'+mood)}
+function robotSpeak(message,mood='talking'){if(!$('robotSpeech'))return;$('robotSpeech').textContent=message;robotMood(mood);clearTimeout(robotTalkTimer);if(mood==='talking'||mood==='happy')robotTalkTimer=setTimeout(()=>robotMood('idle'),2600)}
+document.querySelectorAll('.control-button,.analyse-button,.mic-button,.send-button,.nav,.language-card select').forEach(el=>{el.addEventListener('mouseenter',()=>{if(!robot?.classList.contains('is-scanning'))robotMood('happy')});el.addEventListener('mouseleave',()=>{if(!robot?.classList.contains('is-scanning'))robotMood('idle')})});
+if(robot){robot.addEventListener('mouseenter',()=>robotMood('happy'));robot.addEventListener('mouseleave',()=>robotMood('idle'));robot.addEventListener('click',()=>robotSpeak('Hi! I am ready. Choose a camera, image or video and I will guide you through the scan.','happy'))}
+const originalAnalyse=analyseBtn.onclick;
+analyseBtn.addEventListener('click',()=>{robotMood('scanning');robotSpeak('Let me inspect the image carefully from the visual information available.','thinking')});
+$('micBtn').addEventListener('click',()=>robotMood('listening'));
+$('chatInput').addEventListener('focus',()=>robotMood('listening'));
+$('chatInput').addEventListener('blur',()=>robotMood('idle'));
