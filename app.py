@@ -19,7 +19,7 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "e_cycle_ai.db"
 MODEL_PATH = BASE_DIR / "models" / "e_waste.pt"
 ALLOWED_IMAGES = {"png", "jpg", "jpeg", "webp"}
-ALLOWED_VIDEOS = {"mp4", "mov", "avi", "mkv"}
+ALLOWED_VIDEOS = {"mp4", "mov", "avi", "mkv", "webm"}
 
 DATA_DIR.mkdir(exist_ok=True)
 UPLOAD_DIR.mkdir(exist_ok=True)
