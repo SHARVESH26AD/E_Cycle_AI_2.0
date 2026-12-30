@@ -22,7 +22,7 @@ def home():return render_template("index.html")
 def health():return jsonify({"status":"ok","model_ready":load() is not None,"detector":"YOLO + ByteTrack" if detector else "not_configured","model_source":detector_source,"model_error":model_error})
 @app.post("/api/model")
 def upload_model():
- global detector,model_error
+ global detector,model_error,detector_source
  f=request.files.get("model")
  if not f or not f.filename.lower().endswith(".pt"):return jsonify({"error":"Upload a trained Ultralytics YOLO .pt weights file."}),400
  MODEL.parent.mkdir(parents=True,exist_ok=True);tmp=MODEL.with_suffix(".uploading");f.save(tmp);tmp.replace(MODEL);detector=None;detector_source="custom_e_waste"
