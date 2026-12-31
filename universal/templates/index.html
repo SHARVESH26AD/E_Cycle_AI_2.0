@@ -18,6 +18,70 @@
 /* Keep Eco's floating companion out of the full conversation workspace; use the upper-body industrial design. */
 body:has(#page-chat.active) .dock{display:none!important}
 .robot .hips,.robot .leg,.robot .foot{display:none!important}
+
+/* ===== E-Cycle AI: refined readable interface and aligned adult android ===== */
+:root{--txt:#f3fbff;--muted:#b5c8d3}
+body{font-size:15px;line-height:1.55}
+.side{padding:24px 16px}
+.brand b{font-size:17px}.brand small{font-size:10px}
+.nav button{font-size:13px;padding:13px 12px;gap:13px}
+.nav i{font-size:18px}
+.navlabel,.eyebrow{font-size:11px}
+.sideStatus{font-size:12px}.sideStatus p{font-size:11px;line-height:1.6}
+.top{height:72px}.crumb{font-size:14px}.select,.chip{font-size:12px}
+.head h1{font-size:clamp(30px,3.2vw,44px)}
+.head p,.hero p{font-size:15px;line-height:1.7}
+.hero h2{font-size:clamp(38px,4vw,56px)}
+.btn{font-size:13px;padding:11px 15px}
+.metric b{font-size:22px}.metric span{font-size:10px}
+.stat span{font-size:11px}.stat b{font-size:25px}.stat small{font-size:11px}
+.title,.chatHeader{font-size:15px}
+.placeholder,.hint,.setting p{font-size:13px;line-height:1.65}
+.cameraControls .btn{font-size:12px}
+.result b{font-size:13px}.result small{font-size:11px}.result strong{font-size:12px}
+.msg{font-size:14px;line-height:1.7;padding:14px 16px}
+.composer textarea{font-size:14px;line-height:1.5}
+.round{font-size:17px}.composer .btn{font-size:13px}
+.thread{font-size:12px;padding:12px}
+.historyRow b{font-size:13px}.historyRow small{font-size:11px}
+.field label,.field input,.field select{font-size:13px}
+.setting h3{font-size:16px}
+.dockBubble small{font-size:10px}.dockBubble p{font-size:12px;line-height:1.55}.dockActions button{font-size:11px}
+.toast{font-size:12px}
+.robotStage{min-height:350px}
+.robot{width:210px;height:280px;transform:scale(1.04);transform-origin:center}
+.headR{top:5px;left:48px;width:114px;height:94px;border-radius:25px 25px 19px 19px;background:linear-gradient(135deg,#fbffff 0%,#c5e0e6 36%,#527d91 100%);box-shadow:inset -8px -8px 13px #173e5066,inset 4px 4px 10px #fff,0 8px 18px #0005}
+.face{inset:10px;border-radius:14px;background:linear-gradient(145deg,#061a29,#12384a);box-shadow:inset 0 0 18px #0008}
+.eyes{top:21px;left:13px;width:68px;display:flex;align-items:center;justify-content:space-between}
+.eye{display:block;width:21px;height:9px;border-radius:9px;background:linear-gradient(90deg,#55d9f0,#e4ffff);box-shadow:0 0 12px #54e9ff;animation:blink 5.5s infinite}
+.mouth{left:26px;top:55px;width:40px;height:4px;border:0;border-radius:5px;background:#7bfff0;box-shadow:0 0 9px #5be8dc;transition:height .12s ease}
+.robot.talking .mouth{height:12px;border-radius:4px 4px 12px 12px;animation:jaw .16s ease-in-out infinite alternate}
+.robot .neck{top:96px;left:91px;width:28px;height:16px}
+.robot .torso{top:108px;left:30px;width:150px;height:120px;border-radius:38px 38px 26px 26px}
+.robot .chest{top:18px;left:52px;width:46px;height:46px}
+.robot .torso small{font-size:8px;letter-spacing:1.7px}
+.robot .shoulder{top:120px;width:28px;height:30px}
+.robot .shoulder.l{left:10px}.robot .shoulder.r{right:10px}
+.robot .arm{top:142px;width:23px;height:69px}
+.robot .arm.l{left:8px}.robot .arm.r{right:3px}
+.robot .hips,.robot .leg,.robot .foot{display:none!important}
+.mini.robot{width:150px;height:205px;transform:none;animation:roam 28s ease-in-out infinite}
+.mini .headR{top:0;left:32px;width:86px;height:72px;border-radius:19px 19px 14px 14px}
+.mini .face{inset:7px;border-radius:11px}
+.mini .eyes{top:16px;left:10px;width:50px}
+.mini .eye{width:16px;height:7px;border-radius:8px}
+.mini .mouth{left:19px;top:43px;width:31px;height:3px}
+.mini.talking .mouth{height:9px;animation:jaw .16s ease-in-out infinite alternate}
+.mini .neck{top:71px;left:65px;width:20px;height:13px}
+.mini .torso{top:82px;left:17px;width:116px;height:92px;border-radius:27px 27px 20px 20px}
+.mini .chest{top:12px;left:39px;width:38px;height:38px;font-size:22px}
+.mini .torso small{font-size:6px}
+.mini .arm{top:103px;width:17px;height:55px}
+.mini .arm.l{left:3px}.mini .arm.r{right:0}
+.mini .hips,.mini .leg,.mini .foot{display:none!important}
+@keyframes jaw{from{transform:scaleY(.45)}to{transform:scaleY(1)}}
+@media(max-width:740px){.head h1{font-size:32px}.head p,.hero p{font-size:14px}.msg{font-size:14px}.robotStage{min-height:300px}.robot{transform:scale(.92)}}
+
 </style></head><body><div class="shell"><aside class="side"><div class="brand"><div class="mark">↻</div><div><b>E-CYCLE AI</b><small>CIRCULAR INTELLIGENCE</small></div></div><div class="navlabel">WORKSPACE</div><nav class="nav"><button class="active" data-page="dashboard"><i>⌂</i>Dashboard</button><button data-page="inspection"><i>◎</i>Live inspection</button><button data-page="chat"><i>◌</i>AI conversation</button><button data-page="history"><i>◷</i>Memory & history</button><button data-page="analytics"><i>▥</i>Analytics</button><button data-page="settings"><i>⚙</i>Settings</button></nav><div class="sideStatus"><b><i class="dot" id="sideDot"></i><span id="sideModel">YOLO not loaded</span></b><p id="sideNote">Upload trained e-waste weights in Settings to enable detection.</p></div></aside>
 <main class="main"><header class="top"><div class="crumb" id="crumb">Workspace / Dashboard</div><div class="topright"><span class="chip"><i class="dot" id="topDot"></i><span id="topModel">MODEL OFFLINE</span></span><select class="select" id="lang"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="ta-IN">தமிழ்</option><option value="te-IN">తెలుగు</option><option value="kn-IN">ಕನ್ನಡ</option><option value="ml-IN">മലയാളം</option><option value="bn-IN">বাংলা</option><option value="mr-IN">मराठी</option><option value="gu-IN">ગુજરાતી</option><option value="pa-IN">ਪੰਜਾਬੀ</option><option value="or-IN">ଓଡ଼ିଆ</option><option value="fr-FR">Français</option><option value="es-ES">Español</option><option value="de-DE">Deutsch</option><option value="ja-JP">日本語</option><option value="zh-CN">中文</option></select><button class="iconbtn" id="quickChat" title="Open chat">✉</button></div></header><div class="content">
 <section class="page active" id="page-dashboard"><div class="grid heroGrid"><div class="card hero"><div class="eyebrow">INTELLIGENT MATERIAL RECOVERY · 01</div><h2>See deeper.<br><em>Recover smarter.</em></h2><p>From whole devices to individual components, E-Cycle AI turns e-waste imagery into traceable inspection insights, safer handling decisions and indicative recovery value.</p><div class="actions"><button class="btn primary" data-go="inspection">Start inspection ↗</button><button class="btn" data-go="chat">Talk with Eco</button></div><div class="metrics"><div class="metric"><b>2 sec</b><span>FRAME INTERVAL</span></div><div class="metric"><b>YOLO</b><span>OBJECT TRACKING</span></div><div class="metric"><b>₹ INR</b><span>VALUE ESTIMATES</span></div><div class="metric"><b>Local</b><span>CHAT MEMORY</span></div></div></div>
@@ -84,4 +148,80 @@ $('export').onclick=async()=>{let xs=await all('inspections'),ts=await all('thre
 $('loadModel').onclick=async()=>{let f=$('modelFile').files[0];if(!f){notify('Select a trained .pt model first.');return}let fd=new FormData();fd.append('model',f);$('modelMsg').textContent='Uploading and loading weights…';try{let r=await fetch('/api/model',{method:'POST',body:fd}),d=await r.json();if(!r.ok)throw Error(d.error);$('modelMsg').textContent='YOLO model loaded. ByteTrack tracking is available.';await health();notify('Model loaded successfully.')}catch(e){$('modelMsg').textContent=e.message;notify('Model load failed. Check file compatibility and server memory.')}}
 $('clearMemory').onclick=async()=>{if(!confirm('Delete all saved chat and inspection data from this browser?'))return;await clear('threads');await clear('inspections');activeThread=null;await renderDashboard();await renderHistory();await renderAnalytics();await newThread();notify('Local memory cleared.')};
 (async()=>{try{await openDB();await health();await renderDashboard();await renderThreads()}catch(e){notify('Local browser memory unavailable: '+e.message)}})();
-</script></body></html>
+</script>
+<script>
+/* General conversation layer: broad everyday topics + E-waste specialist context. */
+const ecoGeneralAnswers=[
+[/\\bhow are you\\b|\\bhow's it going\\b/i,"I’m doing well and ready to help. What would you like to talk about today?"],
+[/\\bwhat is your name\\b|\\bwho are you\\b/i,"I’m Eco, the E-Cycle AI assistant. I can chat about everyday topics and help with e-waste inspection, safe handling, materials and recovery."],
+[/\\bwhat can you do\\b|\\byour capabilities\\b|\\bhelp me\\b/i,"I can have general conversations, explain concepts, help with study and programming questions, brainstorm ideas, and guide e-waste inspection and recycling. For image detections, I rely on the trained model rather than guessing."],
+[/\\bthank(s| you)\\b|\\bthx\\b/i,"You’re welcome! Happy to help. What shall we explore next?"],
+[/\\bgood morning\\b|\\bgood afternoon\\b|\\bgood evening\\b/i,"Hello! Hope your day is going well. What can I help you with?"],
+[/\\btell me a joke\\b|\\bmake me laugh\\b/i,"Why did the computer go to the doctor? It had a virus. I promise my recycling advice is less corny!"],
+[/\\bmotivat(e|ion)\\b|\\binspire me\\b/i,"Small progress is still progress. Keep showing up, learn from each attempt, and improve one step at a time. Consistency turns a difficult goal into a finished project."],
+[/\\bwhat is ai\\b|\\bartificial intelligence\\b/i,"Artificial intelligence (AI) is the field of building computer systems that perform tasks such as recognising patterns, understanding language, making predictions and supporting decisions. Different AI systems use different methods and can still make mistakes."],
+[/\\bwhat is machine learning\\b|\\bmachine learning\\b/i,"Machine learning is a part of AI where a system learns patterns from examples instead of relying only on hand-written rules. It is used for classification, prediction, recommendations and many other tasks."],
+[/\\bwhat is climate change\\b|\\bglobal warming\\b/i,"Climate change is the long-term shift in Earth's climate, driven today mainly by human greenhouse-gas emissions. Cutting emissions, improving energy efficiency, protecting ecosystems and adapting infrastructure all help."],
+[/\\bwhat is recycling\\b|\\bwhy recycle\\b/i,"Recycling turns used materials into inputs for new products. Good recycling starts with correct sorting, safe handling and keeping hazardous materials—especially batteries and electronics—out of ordinary waste."],
+[/\\bwhat is e.?waste\\b|\\belectronic waste\\b/i,"E-waste is discarded electrical or electronic equipment and its components. It can contain valuable metals as well as hazardous substances, so it should be collected, dismantled and processed through authorised channels."],
+[/\\bwhat is yolo\\b/i,"YOLO is a family of real-time object-detection models. It predicts object classes and bounding boxes in images or video. Its accuracy depends on the training data, labels and evaluation."],
+[/\\bwhat is python\\b/i,"Python is a general-purpose programming language known for readable syntax. It is widely used in automation, web development, data analysis, AI and scientific computing."],
+[/\\bwhat is c language\\b|\\bwhat is c programming\\b/i,"C is a compiled, general-purpose programming language. It teaches fundamentals such as variables, conditions, loops, arrays, functions, pointers and memory management."],
+[/\\bwho made you\\b|\\bwho created you\\b/i,"I’m the conversational assistant built into this E-Cycle AI prototype. My specialist purpose is e-waste management, while this chat layer also supports everyday conversation."],
+[/\\bbye\\b|\\bgoodbye\\b|\\bsee you\\b/i,"See you soon! Take care, and remember to handle e-waste and batteries safely."]
+];
+async function translateText(text,to){
+ if(!text||!to||to.toLowerCase().startsWith('en'))return text;
+ try{const url='https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl='+encodeURIComponent(to.split('-')[0])+'&dt=t&q='+encodeURIComponent(text);const r=await fetch(url);if(!r.ok)throw Error('translation unavailable');const d=await r.json();return d[0].map(x=>x[0]).join('')}catch(e){notify('Translation is temporarily unavailable. I’ll show the original text.');return text}
+}
+function speak(t){
+ if(!('speechSynthesis'in window)){notify('Speech output is not supported in this browser.');return}
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(t),wanted=(lang||'en-IN').toLowerCase(),base=wanted.split('-')[0];
+ u.lang=lang||'en-IN';u.rate=0.94;u.pitch=0.96;
+ const chooseVoice=()=>{const voices=speechSynthesis.getVoices()||[];return voices.find(v=>v.lang.toLowerCase()===wanted)||voices.find(v=>v.lang.toLowerCase().startsWith(base+'-'))||voices.find(v=>v.lang.toLowerCase().startsWith(base))||null};
+ const voice=chooseVoice();if(voice)u.voice=voice;
+ u.onstart=()=>document.querySelectorAll('.robot,.mini').forEach(x=>x.classList.add('talking'));
+ u.onend=u.onerror=()=>document.querySelectorAll('.robot,.mini').forEach(x=>x.classList.remove('talking'));
+ if(!voice)notify('No installed '+base.toUpperCase()+' voice was found. The browser will try its default voice; install a '+base+' voice in your device settings for better pronunciation.');
+ speechSynthesis.speak(u);
+}
+function setLang(v){lang=v;$('lang').value=v;$('langSettings').value=v;if(recognition){try{recognition.stop()}catch(e){}}}
+async function reply(q,t,f){
+ const s=(q||'').toLowerCase();
+ if(f){try{const fd=new FormData();fd.append('image',f);const r=await fetch('/api/inspect',{method:'POST',body:fd}),d=await r.json();if(!r.ok)return 'I saved your image in this conversation, but the inspection service returned: '+(d.error||'model unavailable')+'. I won’t invent a detection.';t.messages[t.messages.length-1].detections=d.detections;await put('threads',t);return d.detections.length?'The model detected: '+d.detections.map(x=>x.label+' ('+Math.round(x.confidence*100)+'% confidence)').join('; ')+'. Component and damage claims are valid only if those classes were included in training.':'The model returned no detections. That does not prove the image contains no e-waste; try a clearer image, different angle or closer view.'}catch(e){return 'I saved the image, but inspection failed: '+e.message}}
+ const prior=t.messages.filter(m=>m.detections),lastImage=prior[prior.length-1],xs=(await all('inspections')).sort((a,b)=>b.created.localeCompare(a.created)),last=xs[0],ds=lastImage?.detections||last?.detections||[];
+ if(/last image|that image|this image|photo|picture|what is this|identify|damage|component/.test(s)&&(last||lastImage))return 'Your latest saved inspection shows: '+(ds.length?ds.map(d=>d.label+' ('+Math.round(d.confidence*100)+'%)').join(', '):'no model detections')+'. A whole-device label cannot reveal hidden parts or prove damage. Share a close-up for a more useful assessment.';
+ if(/price|worth|value|rupee|₹|cost|scrap/.test(s))return ds.length?'Indicative reference ranges for the last detected classes: '+ds.map(d=>d.label+': '+(d.value_inr?'₹'+d.value_inr.low+'–₹'+d.value_inr.high:'no reference available')).join('; ')+'. These are not live buyer quotes.':'I can estimate only when a supported class is detected. Actual recovery value depends on weight, grade, purity, condition and the buyer.';
+ if(/component|inside|parts|pcb|motherboard|battery|copper|ram|storage/.test(s))return 'Component-level inspection needs close-up, labelled training examples for each class—such as PCB, motherboard, battery, RAM, storage, display, copper wiring and connectors. The model cannot reliably infer hidden parts from a closed device.';
+ if(/swollen|burnt|burn|corrosion|crack|broken|leak|damaged/.test(s))return 'Damage recognition needs dedicated validated labels. A general object detector cannot diagnose a swollen, burnt or corroded battery from a whole-device label. Do not puncture, crush or heat damaged batteries; isolate them safely and use an authorised handler.';
+ if(/track|conveyor|live camera|sampling/.test(s))return 'The prototype samples the live camera about every two seconds and uses YOLO tracking. Fast-moving items may be missed, and track IDs can change after occlusion or a restart.';
+ for(const [pattern,answer] of ecoGeneralAnswers){if(pattern.test(q))return answer}
+ if(/^(hi|hello|hey|hiya|hola|namaste|வணக்கம்|నమస్కారం|ನಮಸ್ಕಾರ|നമസ്കാരം)[!. ]*$/i.test(q.trim()))return 'Hello! I’m Eco. We can chat about everyday topics, learning, technology, ideas or e-waste management. What’s on your mind?';
+ if(/weather|news|today|latest|current price|stock price|cricket score/.test(s))return 'I can explain the topic, but this prototype does not have a live web-data connection. For current weather, news, market prices or scores, please verify with a live source.';
+ if(/^(what|why|how|when|where|who|can|could|would|should|is|are|do|does|did|explain|tell me|help me)\\b/i.test(s))return 'I can help with that. I’m strongest on e-waste, technology, AI, programming, science and study explanations. I don’t have a connected large language model in this prototype, so I may not know every open-ended answer. Could you make the question a little more specific?';
+ return 'I’m here to chat—not only about e-waste. Ask me about studies, programming, AI, science, technology, ideas, daily life or recycling. I’ll answer what I can, and I’ll be clear when I don’t know rather than making something up.';
+}
+async function send(){
+ const q=$('prompt').value.trim();if(!q&&!attached)return;
+ if(!activeThread)await newThread();
+ const ts=await all('threads'),t=ts.find(x=>x.id===activeThread),f=attached;
+ const u={role:'user',text:q||'Please inspect this image.'};
+ if(f){u.imageBlob=f;u.imageUrl=URL.createObjectURL(f)}
+ t.messages.push(u);if(t.title==='New conversation')t.title=(q||'Image inspection').slice(0,40);t.updated=new Date().toISOString();await put('threads',t);addBubble(u.text,'user',u.imageUrl);
+ $('prompt').value='';attached=null;$('chatFile').value='';$('attachPreview').hidden=true;
+ const sendBtn=$('send');sendBtn.disabled=true;sendBtn.textContent='Thinking…';gesture('think');
+ try{
+  const workingQ=await translateText(q,'en');
+  let answer=await reply(workingQ,t,f);
+  answer=await translateText(answer,lang);
+  t.messages.push({role:'bot',text:answer});t.updated=new Date().toISOString();await put('threads',t);addBubble(answer,'bot');say(answer);guideTo(q);renderThreads();
+ }catch(e){const answer='Sorry, I hit a temporary issue while preparing that reply. Please try again.';addBubble(answer,'bot');say(answer)}finally{sendBtn.disabled=false;sendBtn.textContent='Send ↑'}
+}
+$('send').onclick=send;$('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}};
+$('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){notify('Voice input is not supported here. Try Chrome and allow microphone access.');return}if(recognition){recognition.stop();return}recognition=new SR();recognition.lang=lang;recognition.interimResults=false;recognition.onstart=()=>{gesture('think');notify('Listening in '+lang)};recognition.onresult=e=>{$('prompt').value=e.results[0][0].transcript;send()};recognition.onerror=e=>notify('Voice input: '+e.error);recognition.onend=()=>recognition=null;recognition.start()};
+$('heroRobot').onclick=$('mini').onclick=()=>{gesture('wave');say('Hello. I am Eco. We can talk about everyday topics or work together on safer e-waste recovery.')};
+$('testVoice').onclick=()=>speak('Hello. I am Eco. I can speak the language selected in the language menu.');
+</script>
+
+</body></html>
