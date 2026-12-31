@@ -444,7 +444,8 @@ def api_chat():
     if not os.environ.get("OPENAI_API_KEY"):
         return jsonify({"error": "AI chat is not configured yet. Add OPENAI_API_KEY to the Render environment variables."}), 503
 
-    message = (request.form.get("message") or request.get_json(silent=True) or {}).get("message", "")
+    payload = request.get_json(silent=True) or {}
+    message = request.form.get("message") if request.form else payload.get("message", "")
     message = str(message).strip()
     if not message:
         return jsonify({"error": "Type a message first."}), 400
