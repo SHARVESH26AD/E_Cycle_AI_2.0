@@ -152,23 +152,23 @@ $('clearMemory').onclick=async()=>{if(!confirm('Delete all saved chat and inspec
 <script>
 /* General conversation layer: broad everyday topics + E-waste specialist context. */
 const ecoGeneralAnswers=[
-[/\\bhow are you\\b|\\bhow's it going\\b/i,"I’m doing well and ready to help. What would you like to talk about today?"],
-[/\\bwhat is your name\\b|\\bwho are you\\b/i,"I’m Eco, the E-Cycle AI assistant. I can chat about everyday topics and help with e-waste inspection, safe handling, materials and recovery."],
-[/\\bwhat can you do\\b|\\byour capabilities\\b|\\bhelp me\\b/i,"I can have general conversations, explain concepts, help with study and programming questions, brainstorm ideas, and guide e-waste inspection and recycling. For image detections, I rely on the trained model rather than guessing."],
-[/\\bthank(s| you)\\b|\\bthx\\b/i,"You’re welcome! Happy to help. What shall we explore next?"],
-[/\\bgood morning\\b|\\bgood afternoon\\b|\\bgood evening\\b/i,"Hello! Hope your day is going well. What can I help you with?"],
-[/\\btell me a joke\\b|\\bmake me laugh\\b/i,"Why did the computer go to the doctor? It had a virus. I promise my recycling advice is less corny!"],
-[/\\bmotivat(e|ion)\\b|\\binspire me\\b/i,"Small progress is still progress. Keep showing up, learn from each attempt, and improve one step at a time. Consistency turns a difficult goal into a finished project."],
-[/\\bwhat is ai\\b|\\bartificial intelligence\\b/i,"Artificial intelligence (AI) is the field of building computer systems that perform tasks such as recognising patterns, understanding language, making predictions and supporting decisions. Different AI systems use different methods and can still make mistakes."],
-[/\\bwhat is machine learning\\b|\\bmachine learning\\b/i,"Machine learning is a part of AI where a system learns patterns from examples instead of relying only on hand-written rules. It is used for classification, prediction, recommendations and many other tasks."],
-[/\\bwhat is climate change\\b|\\bglobal warming\\b/i,"Climate change is the long-term shift in Earth's climate, driven today mainly by human greenhouse-gas emissions. Cutting emissions, improving energy efficiency, protecting ecosystems and adapting infrastructure all help."],
-[/\\bwhat is recycling\\b|\\bwhy recycle\\b/i,"Recycling turns used materials into inputs for new products. Good recycling starts with correct sorting, safe handling and keeping hazardous materials—especially batteries and electronics—out of ordinary waste."],
-[/\\bwhat is e.?waste\\b|\\belectronic waste\\b/i,"E-waste is discarded electrical or electronic equipment and its components. It can contain valuable metals as well as hazardous substances, so it should be collected, dismantled and processed through authorised channels."],
-[/\\bwhat is yolo\\b/i,"YOLO is a family of real-time object-detection models. It predicts object classes and bounding boxes in images or video. Its accuracy depends on the training data, labels and evaluation."],
-[/\\bwhat is python\\b/i,"Python is a general-purpose programming language known for readable syntax. It is widely used in automation, web development, data analysis, AI and scientific computing."],
-[/\\bwhat is c language\\b|\\bwhat is c programming\\b/i,"C is a compiled, general-purpose programming language. It teaches fundamentals such as variables, conditions, loops, arrays, functions, pointers and memory management."],
-[/\\bwho made you\\b|\\bwho created you\\b/i,"I’m the conversational assistant built into this E-Cycle AI prototype. My specialist purpose is e-waste management, while this chat layer also supports everyday conversation."],
-[/\\bbye\\b|\\bgoodbye\\b|\\bsee you\\b/i,"See you soon! Take care, and remember to handle e-waste and batteries safely."]
+[/\bhow are you\b|\bhow's it going\b/i,"I’m doing well and ready to help. What would you like to talk about today?"],
+[/\bwhat is your name\b|\bwho are you\b/i,"I’m Eco, the E-Cycle AI assistant. I can chat about everyday topics and help with e-waste inspection, safe handling, materials and recovery."],
+[/\bwhat can you do\b|\byour capabilities\b|\bhelp me\b/i,"I can have general conversations, explain concepts, help with study and programming questions, brainstorm ideas, and guide e-waste inspection and recycling. For image detections, I rely on the trained model rather than guessing."],
+[/\bthank(s| you)\b|\bthx\b/i,"You’re welcome! Happy to help. What shall we explore next?"],
+[/\bgood morning\b|\bgood afternoon\b|\bgood evening\b/i,"Hello! Hope your day is going well. What can I help you with?"],
+[/\btell me a joke\b|\bmake me laugh\b/i,"Why did the computer go to the doctor? It had a virus. I promise my recycling advice is less corny!"],
+[/\bmotivat(e|ion)\b|\binspire me\b/i,"Small progress is still progress. Keep showing up, learn from each attempt, and improve one step at a time. Consistency turns a difficult goal into a finished project."],
+[/\bwhat is ai\b|\bartificial intelligence\b/i,"Artificial intelligence (AI) is the field of building computer systems that perform tasks such as recognising patterns, understanding language, making predictions and supporting decisions. Different AI systems use different methods and can still make mistakes."],
+[/\bwhat is machine learning\b|\bmachine learning\b/i,"Machine learning is a part of AI where a system learns patterns from examples instead of relying only on hand-written rules. It is used for classification, prediction, recommendations and many other tasks."],
+[/\bwhat is climate change\b|\bglobal warming\b/i,"Climate change is the long-term shift in Earth's climate, driven today mainly by human greenhouse-gas emissions. Cutting emissions, improving energy efficiency, protecting ecosystems and adapting infrastructure all help."],
+[/\bwhat is recycling\b|\bwhy recycle\b/i,"Recycling turns used materials into inputs for new products. Good recycling starts with correct sorting, safe handling and keeping hazardous materials—especially batteries and electronics—out of ordinary waste."],
+[/\bwhat is e.?waste\b|\belectronic waste\b/i,"E-waste is discarded electrical or electronic equipment and its components. It can contain valuable metals as well as hazardous substances, so it should be collected, dismantled and processed through authorised channels."],
+[/\bwhat is yolo\b/i,"YOLO is a family of real-time object-detection models. It predicts object classes and bounding boxes in images or video. Its accuracy depends on the training data, labels and evaluation."],
+[/\bwhat is python\b/i,"Python is a general-purpose programming language known for readable syntax. It is widely used in automation, web development, data analysis, AI and scientific computing."],
+[/\bwhat is c language\b|\bwhat is c programming\b/i,"C is a compiled, general-purpose programming language. It teaches fundamentals such as variables, conditions, loops, arrays, functions, pointers and memory management."],
+[/\bwho made you\b|\bwho created you\b/i,"I’m the conversational assistant built into this E-Cycle AI prototype. My specialist purpose is e-waste management, while this chat layer also supports everyday conversation."],
+[/\bbye\b|\bgoodbye\b|\bsee you\b/i,"See you soon! Take care, and remember to handle e-waste and batteries safely."]
 ];
 async function translateText(text,to){
  if(!text||!to||to.toLowerCase().startsWith('en'))return text;
@@ -199,7 +199,7 @@ async function reply(q,t,f){
  for(const [pattern,answer] of ecoGeneralAnswers){if(pattern.test(q))return answer}
  if(/^(hi|hello|hey|hiya|hola|namaste|வணக்கம்|నమస్కారం|ನಮಸ್ಕಾರ|നമസ്കാരം)[!. ]*$/i.test(q.trim()))return 'Hello! I’m Eco. We can chat about everyday topics, learning, technology, ideas or e-waste management. What’s on your mind?';
  if(/weather|news|today|latest|current price|stock price|cricket score/.test(s))return 'I can explain the topic, but this prototype does not have a live web-data connection. For current weather, news, market prices or scores, please verify with a live source.';
- if(/^(what|why|how|when|where|who|can|could|would|should|is|are|do|does|did|explain|tell me|help me)\\b/i.test(s))return 'I can help with that. I’m strongest on e-waste, technology, AI, programming, science and study explanations. I don’t have a connected large language model in this prototype, so I may not know every open-ended answer. Could you make the question a little more specific?';
+ if(/^(what|why|how|when|where|who|can|could|would|should|is|are|do|does|did|explain|tell me|help me)\b/i.test(s))return 'I can help with that. I’m strongest on e-waste, technology, AI, programming, science and study explanations. I don’t have a connected large language model in this prototype, so I may not know every open-ended answer. Could you make the question a little more specific?';
  return 'I’m here to chat—not only about e-waste. Ask me about studies, programming, AI, science, technology, ideas, daily life or recycling. I’ll answer what I can, and I’ll be clear when I don’t know rather than making something up.';
 }
 async function send(){
