@@ -115,19 +115,95 @@ def split_label(label):
 
 
 def analyse_image(path):
+    """Use Roboflow's hosted e-waste model when configured; otherwise try local YOLO weights."""
+    roboflow_key = os.environ.get("ROBOFLOW_API_KEY")
+    roboflow_model_id = os.environ.get("ROBOFLOW_MODEL_ID", "e-waste-dataset-r0ojc/43")
+
+    if roboflow_key:
+        try:
+            from inference_sdk import InferenceHTTPClient, InferenceConfiguration
+
+            client = InferenceHTTPClient(
+                api_url="https://serverless.roboflow.com",
+                api_key=roboflow_key,
+            ).configure(InferenceConfiguration(api_key_transport="header"))
+            response = client.infer(str(path), model_id=roboflow_model_id)
+            predictions = response.get("predictions", [])
+            detections = []
+            for prediction in predictions:
+                raw_label = str(prediction.get("class", "unknown"))
+                confidence = float(prediction.get("confidence", 0))
+                object_name, condition = split_label(raw_label)
+                detections.append({
+                    "label": raw_label,
+                    "object": object_name,
+                    "condition": condition,
+                    "confidence": round(confidence * 100, 1),
+                    "box": {
+                        "x": prediction.get("x"),
+                        "y": prediction.get("y"),
+                        "width": prediction.get("width"),
+                        "height": prediction.get("height"),
+                    },
+                })
+
+            if not detections:
+                return {
+                    "status": "no_detection",
+                    "title": "No supported e-waste object detected",
+                    "summary": "The hosted model returned no detections for this image. Try a clearer image with the item fully visible.",
+                    "object": "Unknown",
+                    "condition": ["Unable to assess"],
+                    "materials": ["Not inferred"],
+                    "recommendation": "Keep the item separate until it can be identified by an authorised e-waste recycler.",
+                    "confidence": None,
+                    "detections": [],
+                    "model": roboflow_model_id,
+                    "safety_note": "A failed detection does not mean the item is safe or non-recyclable.",
+                }
+
+            best = max(detections, key=lambda item: item["confidence"])
+            return {
+                "status": "detected",
+                "title": best["object"] + " detected",
+                "summary": f"Detected by the hosted Roboflow model ({roboflow_model_id}).",
+                "object": best["object"],
+                "condition": best["condition"],
+                "materials": ["Material composition requires specialist testing"],
+                "recommendation": "Route this item to an authorised e-waste recycler for safe dismantling and material recovery.",
+                "confidence": best["confidence"],
+                "detections": detections,
+                "model": roboflow_model_id,
+                "safety_note": "Visual detection is not a safety certification. Do not open batteries, power supplies or damaged electronics.",
+            }
+        except Exception as exc:
+            return {
+                "status": "analysis_error",
+                "title": "Roboflow analysis could not be completed",
+                "summary": f"Hosted model request failed: {exc}",
+                "object": "Unknown",
+                "condition": ["Not assessed"],
+                "materials": ["Not inferred"],
+                "recommendation": "Check the server-side ROBOFLOW_API_KEY and model access, then try again.",
+                "confidence": None,
+                "detections": [],
+                "model": roboflow_model_id,
+                "safety_note": "Do not treat an analysis error as proof that an item is safe.",
+            }
+
     model, error = load_detector()
     if model is None:
         return {
             "status": "model_missing",
             "title": "Image received — model not configured",
-            "summary": error,
+            "summary": "Set ROBOFLOW_API_KEY in the server environment or add local weights at models/e_waste.pt.",
             "object": "Not identified",
             "condition": ["Not assessed"],
             "materials": ["Not inferred"],
             "recommendation": "Do not place unknown or potentially hazardous e-waste in general waste. Seek an authorised e-waste recycler.",
             "confidence": None,
             "detections": [],
-            "safety_note": "No automatic identification has been performed. This app needs a trained e-waste model.",
+            "safety_note": "No automatic identification has been performed.",
         }
 
     try:
@@ -167,7 +243,7 @@ def analyse_image(path):
         return {
             "status": "detected",
             "title": best["object"] + " detected",
-            "summary": "The model matched the visible item to a trained class.",
+            "summary": "The local YOLO model matched the visible item to a trained class.",
             "object": best["object"],
             "condition": best["condition"],
             "materials": ["Material composition requires specialist testing"],
@@ -395,7 +471,11 @@ def api_chat():
 
 @app.get("/api/health")
 def health():
-    return jsonify({"status": "ok", "model_configured": MODEL_PATH.exists()})
+    return jsonify({
+        "status": "ok",
+        "model_configured": bool(os.environ.get("ROBOFLOW_API_KEY")) or MODEL_PATH.exists(),
+        "roboflow_model_id": os.environ.get("ROBOFLOW_MODEL_ID", "e-waste-dataset-r0ojc/43"),
+    })
 
 
 @app.errorhandler(413)
