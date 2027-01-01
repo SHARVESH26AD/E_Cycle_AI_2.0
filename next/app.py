@@ -420,6 +420,47 @@ def track():
         try: os.unlink(path)
         except OSError: pass
 
+def fallback_component_report(predictions):
+    """Conservative category estimates when Gemini is unavailable."""
+    if not predictions:
+        return "No reliable object detected. No item-specific value can be assigned. Improve lighting and move closer."
+    groups = [
+        (("wire","cable","cord"),"Wire / cable","₹100–₹800","₹10–₹250","₹5–₹80"),
+        (("pcb","circuit","motherboard"),"PCB / circuit board","₹300–₹12,000","₹20–₹1,500","₹5–₹250"),
+        (("chip","ic","processor","cpu"),"IC / chip / processor","₹100–₹30,000","₹0–₹3,000","₹1–₹100"),
+        (("ram","memory"),"RAM module","₹500–₹8,000","₹50–₹2,500","₹5–₹100"),
+        (("battery","cell"),"Battery / cell","₹100–₹5,000","₹0–₹500","₹0–₹100"),
+        (("charger","adapter","power supply"),"Charger / adapter","₹300–₹3,000","₹20–₹600","₹5–₹80"),
+        (("phone","mobile"),"Mobile phone","₹4,000–₹1,00,000","₹100–₹20,000","₹20–₹500"),
+        (("laptop","notebook"),"Laptop","₹20,000–₹2,00,000","₹300–₹35,000","₹100–₹1,500"),
+        (("screen","monitor","display"),"Screen / display","₹1,000–₹30,000","₹0–₹4,000","₹10–₹300"),
+        (("fan","motor"),"Motor / fan","₹300–₹8,000","₹20–₹1,500","₹10–₹300"),
+        (("connector","plug","socket"),"Connector / plug","₹20–₹800","₹0–₹100","₹1–₹30"),
+        (("capacitor","resistor","component"),"Electronic component","₹1–₹500","₹0–₹50","₹0–₹10")
+    ]
+    reports = []
+    for n, item in enumerate(predictions[:20], 1):
+        name = str(item.get("name", "electronic component")).lower()
+        match = next((g for g in groups if any(k in name for k in g[0])), None)
+        if match:
+            label, new_value, resale, scrap = match[1:]
+        else:
+            label = str(item.get("name", "Electronic item")).title()
+            new_value, resale, scrap = "₹100–₹10,000", "₹0–₹2,000", "₹1–₹300"
+        confidence = round(float(item.get("confidence", 0) or 0) * 100)
+        reports.append(
+            f"{n}. OBJECT: {label} (YOLO candidate: {item.get('name','unknown')}; confidence {confidence}%).\n"
+            "VISIBLE DESCRIPTION: Category estimate from detector label; detailed visual inspection unavailable.\n"
+            "DAMAGE: Not reliably assessed in fallback. Inspect for cracks, burns, corrosion, cuts, swelling and missing parts.\n"
+            "CONDITION / ROUTE: UNVERIFIED. If intact and safety-tested: REUSABLE. If failed but processable: RECYCLABLE. Only trained inspection can confirm NOT RECOVERABLE.\n"
+            f"NEW / REPLACEMENT INDICATIVE VALUE: {new_value}.\n"
+            f"CONDITION-ADJUSTED RESALE INDICATIVE RANGE: {resale}.\n"
+            f"MATERIAL RECOVERY / SCRAP INDICATIVE RANGE: {scrap}.\n"
+            "Values are broad India category estimates, not live buyer rates. Confirm model, weight, grade and local recycler quote."
+        )
+    return "\n\n".join(reports)
+
+
 def component_review(image_path, predictions):
     """Multimodal Gemini visual review; no OpenAI calls."""
     if not (os.getenv("GEMINI_API_KEY") or "").strip(): return None
@@ -444,8 +485,8 @@ def component_review(image_path, predictions):
         answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1800)
         return answer
     except Exception as exc:
-        app.logger.warning("Gemini component review unavailable: %s",type(exc).__name__)
-        return None
+        app.logger.warning("Gemini review unavailable; using YOLO category fallback: %s",type(exc).__name__)
+        return fallback_component_report(predictions)
 
 
 @app.post("/api/live-review")
@@ -462,8 +503,8 @@ def live_review():
     try:
         review=component_review(path,predictions[:20])
         if not review:
-            return jsonify(error="AI visual review is unavailable. Check the Gemini free-tier key, quota and model access."),503
-        return jsonify(review=review,review_type="vision-assisted; values are estimates only")
+            review = fallback_component_report(predictions)
+        return jsonify(review=review,review_type="Gemini visual review or YOLO category fallback; indicative estimates")
     finally:
         try: os.unlink(path)
         except OSError: pass
