@@ -18,35 +18,19 @@ function detectVoiceLanguage(text,selected='Auto'){
 }
 function cleanSpeechText(value){return String(value||'').replace(/!\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' ').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/^\s*[-*_]{3,}\s*$/gm,' ').replace(/^\s*>\s?/gm,'').replace(/\*\*|__|~~|[*_]/g,'').replace(/[>#|{}\[\]<>\\^~]/g,' ').replace(/&(?:nbsp|amp|lt|gt|quot);/gi,' ').replace(/\s+/g,' ').trim();}
 async function speak(text){
- if(!speakReplies||!text)return;
- text=cleanSpeechText(text);if(!text)return;
- window.speechSynthesis?.cancel();
- if(currentAudio){currentAudio.pause();currentAudio=null}
- const selectedSpeech=$('speechLanguage')?.value||'Follow reply';const lang=selectedSpeech==='Follow reply'?$('language').value:selectedSpeech;const locale=detectVoiceLanguage(text,lang);
+ if(!speakReplies||!text)return;text=cleanSpeechText(text);if(!text)return;
+ window.speechSynthesis?.cancel();if(currentAudio){currentAudio.pause();currentAudio=null}
+ const selected=$('speechLanguage')?.value||'Follow reply',replyLang=$('language')?.value||'Auto',lang=selected==='Follow reply'?replyLang:selected;
  let speechText=text;
- try{
-  const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:lang})});
-  if(r.ok){
-   const blob=await r.blob();if(!blob.size)throw new Error('Empty speech audio');
-   const url=URL.createObjectURL(blob);currentAudio=new Audio(url);
-   currentAudio.onplay=()=>setRobot(speechText,true);
-   currentAudio.onended=()=>{setRobot('I am E BOT. Tap me to speak again.');URL.revokeObjectURL(url);currentAudio=null};
-   await currentAudio.play();return;
-  }
-  const failure=await r.json().catch(()=>({}));
-  if(failure.speech_text)speechText=failure.speech_text;
-  else throw new Error(failure.error||'Speech translation is unavailable');
- }catch(e){
-  if(speechText===text&&lang!=='English'&&lang!=='Auto'){
-   setRobot(e.message||'Selected-language speech is unavailable.');return;
-  }
- }
- if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined'){setRobot('Speech is unavailable. Check browser audio support and permissions.');return}
- const u=new SpeechSynthesisUtterance(speechText);u.lang=detectVoiceLanguage(speechText,lang);u.rate=1;
- const chooseVoice=()=>{const voices=window.speechSynthesis.getVoices();const prefix=u.lang.toLowerCase().split('-')[0];const voice=voices.find(v=>v.lang.toLowerCase()===u.lang.toLowerCase())||voices.find(v=>v.lang.toLowerCase().startsWith(prefix));if(voice)u.voice=voice;};
- chooseVoice();window.speechSynthesis.onvoiceschanged=chooseVoice;
- u.onstart=()=>setRobot(speechText,true);u.onend=()=>setRobot('I am E BOT. Tap me to speak again.');
- u.onerror=()=>setRobot('Browser speech could not play. Check that your device has a voice for '+u.lang+'.');
+ try{const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:lang})});
+  if(r.ok){const blob=await r.blob();if(blob.size){const url=URL.createObjectURL(blob);currentAudio=new Audio(url);currentAudio.onplay=()=>setRobot(speechText,true);currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};await currentAudio.play();return}}
+  const failure=await r.json().catch(()=>({}));if(failure.speech_text)speechText=failure.speech_text;
+ }catch(e){console.warn('Cloud voice fallback:',e.message)}
+ if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined'){setRobot('Cloud voice unavailable and this browser has no speech engine.');return}
+ const map={'தமிழ்':'ta-IN','हिन्दी':'hi-IN','తెలుగు':'te-IN','ಕನ್ನಡ':'kn-IN','മലയാളം':'ml-IN','বাংলা':'bn-IN','मराठी':'mr-IN','English':'en-IN','Español':'es-ES','Français':'fr-FR','العربية':'ar-SA','中文':'zh-CN','日本語':'ja-JP'};
+ const target=map[lang]||detectVoiceLanguage(speechText,lang),u=new SpeechSynthesisUtterance(speechText);u.lang=target;u.rate=1.02;
+ const voices=window.speechSynthesis.getVoices(),prefix=target.split('-')[0].toLowerCase(),v=voices.find(x=>x.lang.toLowerCase()===target.toLowerCase())||voices.find(x=>x.lang.toLowerCase().startsWith(prefix));if(v)u.voice=v;
+ u.onstart=()=>setRobot(speechText,true);u.onend=()=>setRobot('E BOT · Voice reply complete');u.onerror=()=>setRobot('This device has no working '+target+' voice. Enable that language in system speech settings.');
  window.speechSynthesis.resume();window.speechSynthesis.speak(u);
 }
 const robotFace=$('robotCompanion');robotFace.addEventListener('pointermove',e=>{const r=robotFace.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate('+Math.max(-4,Math.min(4,x*9))+'px,'+Math.max(-3,Math.min(3,y*7))+'px)')});robotFace.addEventListener('pointerleave',()=>robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate(0,0)'));
@@ -74,16 +58,32 @@ async function analyze(blob,name='capture.jpg'){const fd=new FormData();fd.appen
 function renderError(msg){$('detectionResult').innerHTML='';const b=document.createElement('b');b.textContent='Analysis unavailable';const p=document.createElement('p');p.textContent=msg;$('detectionResult').append(b,p)}
 function renderResult(d){
  const host=$('detectionResult');host.innerHTML='';
- const title=document.createElement('b');title.textContent='DETAILED E-WASTE INSPECTION';host.append(title);
- const table=document.createElement('table');table.className='result-list';
- (d.predictions||[]).forEach(p=>{const tr=document.createElement('tr'),a=document.createElement('td'),b=document.createElement('td');a.textContent=p.name+(p.track_id!=null?' · Track ID '+p.track_id:'')+(p.view?' · '+p.view:p.frame_time?' · '+p.frame_time:'');b.textContent=(Number(p.confidence||0)*100).toFixed(1)+'%';tr.append(a,b);table.append(tr)});if(d.predictions?.length)host.append(table);
- const report=d.component_insights||localYoloValueFallback(d.predictions||[]);
- const sections=[['OBJECT-BY-OBJECT INSPECTION',report],['VALUE SUMMARY','Every detected object is assigned indicative ₹ ranges in the report above: replacement/new-equivalent value, current-condition resale value, and material recovery/scrap value. These are broad estimates, not guaranteed buyer offers.']];
- sections.forEach(([heading,body])=>{const card=document.createElement('section');card.className='component-insights';const h=document.createElement('b');h.textContent=heading;const p=document.createElement('p');p.textContent=body;card.append(h,p);host.append(card)});
- const note=document.createElement('p');note.className='disclaimer';note.textContent=[d.verification,d.notice].filter(Boolean).join(' · ');if(note.textContent)host.append(note);
- if(d.quality_warnings?.length){const q=document.createElement('div');q.className='quality-warnings';q.textContent='Image quality: '+d.quality_warnings.join(' ');host.append(q)}
- $('analysisOutput').innerHTML='';const summary=document.createElement('div');summary.className='analysis-summary';const sh=document.createElement('h2');sh.textContent='Inspection details';const sp=document.createElement('p');sp.textContent='Review the object-by-object report for visible damage observations, condition category, suggested recovery route, and all three indicative ₹ values. Damage observations apply only to visible image areas; electrical safety and hidden faults require physical testing.';summary.append(sh,sp);$('analysisOutput').append(summary);
- const reportCard=document.createElement('section');reportCard.className='component-insights';const rh=document.createElement('b');rh.textContent='FULL INSPECTION REPORT';const rp=document.createElement('p');rp.textContent=report;reportCard.append(rh,rp);$('analysisOutput').append(reportCard);
+ const predictions=Array.isArray(d.predictions)?d.predictions:[];
+ const raw=String(d.component_insights||localYoloValueFallback(predictions));
+ const chunks=raw.split(/(?=\n?\s*\d+\.\s*(?:OBJECT:|MOST LIKELY OBJECT))/i).filter(x=>x.trim());
+ const field=(root,label,value)=>{const box=document.createElement('div');box.className='inspection-field';const k=document.createElement('small'),v=document.createElement('strong');k.textContent=label;v.textContent=value;box.append(k,v);root.append(box)};
+ const read=(chunk,re,fallback)=>{const m=chunk.match(re);return m&&m[1]?m[1].trim().replace(/[.]+$/,''):fallback};
+ host.append(Object.assign(document.createElement('b'),{textContent:'E-WASTE INSPECTION'}));
+ const draw=(p,i,parent)=>{
+  const chunk=chunks[i]||raw,card=document.createElement('article');card.className='inspection-card';
+  const top=document.createElement('div');top.className='inspection-card-head';
+  const h=document.createElement('h3');h.textContent=p.name||'Electronic item';
+  const conf=document.createElement('span');conf.className='inspection-confidence';conf.textContent=(Number(p.confidence||0)*100).toFixed(0)+'% match';top.append(h,conf);card.append(top);
+  const grid=document.createElement('div');grid.className='inspection-fields';
+  field(grid,'DESCRIPTION',read(chunk,/(?:VISIBLE DESCRIPTION|DESCRIPTION)\s*[:—-]\s*([^\n]+)/i,'Visible electronic item; category inferred from model label.'));
+  field(grid,'VISIBLE DAMAGE',read(chunk,/(?:VISIBLE DAMAGE|DAMAGE OBSERVED|DAMAGE)\s*[:—-]\s*([^\n]+)/i,'No damage can be confirmed by the detector alone; check cracks, burns, cuts, corrosion, swelling and missing parts.'));
+  field(grid,'DAMAGE LOCATION',read(chunk,/(?:DAMAGE LOCATION|LOCATION OF DAMAGE|DAMAGED AREA)\s*[:—-]\s*([^\n]+)/i,'No damaged region isolated; inspect casing, edges, connectors and board surfaces.'));
+  field(grid,'CONDITION',read(chunk,/(?:VISUAL CONDITION|CONDITION)\s*[:—-]\s*([^\n]+)/i,'Visual condition requires image review; electrical function is untested.'));
+  field(grid,'RECOVERY DECISION',read(chunk,/(?:CONDITION \/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\s*[:—-]\s*([^\n]+)/i,'Likely recyclable pending inspection; reusable only after function and safety tests.'));
+  field(grid,'BEFORE DAMAGE VALUE',read(chunk,/(?:BEFORE DAMAGE VALUE|ORIGINAL\/NEW REPLACEMENT VALUE IN INDIA|NEW \/ REPLACEMENT INDICATIVE VALUE|BEFORE VALUE)\s*[:—-]\s*([^\n]+)/i,'₹100–₹10,000 indicative intact-condition estimate'));
+  field(grid,'AFTER DAMAGE VALUE',read(chunk,/(?:AFTER DAMAGE VALUE|CURRENT CONDITION-ADJUSTED RESALE VALUE|CONDITION-ADJUSTED RESALE INDICATIVE RANGE|AFTER VALUE|RECOVERY VALUE)\s*[:—-]\s*([^\n]+)/i,'₹0–₹2,000 indicative current-condition estimate'));
+  card.append(grid);const meta=document.createElement('p');meta.className='inspection-meta';meta.textContent='Track '+(p.track_id??'—')+(p.frame_time?' · '+p.frame_time:'')+(p.view?' · '+p.view:'')+' · Indicative values, not a buyer quote.';card.append(meta);parent.append(card);
+ };
+ if(predictions.length)predictions.slice(0,20).forEach((p,i)=>draw(p,i,host));
+ else{const e=document.createElement('article');e.className='inspection-card';e.textContent='No object candidate detected. Improve lighting, move closer and capture again; a price without an identified object would be misleading.';host.append(e)}
+ const note=document.createElement('p');note.className='disclaimer';note.textContent='Values are indicative estimates. A camera cannot confirm hidden faults, exact weight, electrical safety or a guaranteed buyer price.';host.append(note);
+ $('analysisOutput').innerHTML='';const title=document.createElement('h2');title.textContent='Inspection results';$('analysisOutput').append(title);
+ if(predictions.length)predictions.slice(0,20).forEach((p,i)=>draw(p,i,$('analysisOutput')));
 }
 $('startCamera').addEventListener('click',async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});$('video').srcObject=stream;$('video').style.display='block';$('cameraEmpty').style.display='none';$('cameraState').textContent='Camera active';$('cameraOverlay').textContent='CAMERA READY';$('liveStatus').textContent='Camera preview is live. Capture a frame for model analysis.';$('startCamera').textContent='Camera active'}catch(e){$('cameraState').textContent='Camera permission required';$('liveStatus').textContent='Allow camera access in your browser, then try again.'}});
 $('stopCamera').addEventListener('click',()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}lastCameraImage=null;lastDetection=null;$('video').srcObject=null;$('video').style.display='none';$('cameraEmpty').style.display='grid';$('cameraState').textContent='Camera is off';$('cameraOverlay').textContent='AWAITING CAMERA';$('startCamera').textContent='Start camera';const cv=$('trackCanvas');cv.getContext('2d').clearRect(0,0,cv.width,cv.height)});
