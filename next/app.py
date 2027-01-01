@@ -409,10 +409,10 @@ def component_review(image_path, predictions):
     "MATERIAL RECOVERY / SCRAP VALUE in ₹ (MUST give a probable range and central most-likely ₹ estimate; state assumed small/medium/large size and approximate assumed weight when actual weight is unknown); "
     "CONFIDENCE and WHAT TO CHECK NEXT. "
     "Never omit rupee estimates because exact model, weight, brand or material grade is unknown. Use a wider low-confidence category-average range instead. For tiny components with negligible resale, give ₹0–small-part resale estimate and still estimate scrap/material recovery. For non-electronic objects, give likely second-hand value and mark e-waste scrap value not applicable. "
-    "Do not invent exact weight, purity, working status, hidden damage, exact brand/model or live buyer quotes. All values are probability-based indicative estimates, not live verified prices. State assumptions and that physical testing, actual weight, grade and current local Chennai/Tamil Nadu recycler rates may change them. If several objects are visible, do not combine their values into one total unless you also show each object's separate estimate.\n"
+    "Do not invent exact weight, purity, working status, hidden damage, exact brand/model or live buyer quotes. All values are probability-based indicative estimates, not live verified prices. State assumptions and that physical testing, actual weight, grade and current local Chennai/Tamil Nadu recycler rates may change them. If several objects are visible, do not combine their values into one total unless you also show each object's separate estimate.\n")
     contents=[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/jpeg","data":encoded}}]}]
     try:
-        answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1000)
+        answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1800)
         return answer
     except Exception as exc:
         app.logger.warning("Gemini component review unavailable: %s",type(exc).__name__)
