@@ -67,7 +67,7 @@ function renderResult(d){
  const draw=(p,i,parent)=>{
   const chunk=chunks[i]||raw,card=document.createElement('article');card.className='inspection-card';
   const top=document.createElement('div');top.className='inspection-card-head';
-  const h=document.createElement('h3');h.textContent=p.name||'Electronic item';
+  const h=document.createElement('h3');h.textContent=read(chunk,/(?:MOST LIKELY OBJECT(?:\\s*\\/\\s*CATEGORY)?|OBJECT|CATEGORY)\\s*[:—-]\\s*([^\\n]+)/i,p.name||'Electronic item').split(/[;|]/)[0];
   const conf=document.createElement('span');conf.className='inspection-confidence';conf.textContent=(Number(p.confidence||0)*100).toFixed(0)+'% match';top.append(h,conf);card.append(top);
   const grid=document.createElement('div');grid.className='inspection-fields';
   field(grid,'DESCRIPTION',read(chunk,/(?:VISIBLE DESCRIPTION|DESCRIPTION)\s*[:—-]\s*([^\n]+)/i,'Visible electronic item; category inferred from model label.'));
@@ -100,7 +100,7 @@ function localYoloValueFallback(predictions){
 async function requestLiveReview(blob,d,signature){
  if(liveReviewBusy)return;
  const now=Date.now();
- if(now-lastLiveReviewAt<20000)return;
+ if(now-lastLiveReviewAt<8000)return;
  lastLiveReviewSignature=signature;lastLiveReviewAt=now;liveReviewBusy=true;
  const fd=new FormData();fd.append('image',blob,'live-review.jpg');fd.append('predictions',JSON.stringify(d.predictions.slice(0,20)));
  try{
