@@ -312,6 +312,7 @@ def fuse_specialist_and_general(specialist,general):
     for item in specialist:
         best_idx=None; best_score=0
         for idx,g in enumerate(general):
+            if idx in used: continue
             score=iou(item["box"],g["box"])
             if score>best_score: best_idx=idx; best_score=score
         if best_idx is not None and best_score>=0.25:
