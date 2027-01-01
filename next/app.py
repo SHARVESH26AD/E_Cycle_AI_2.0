@@ -285,21 +285,105 @@ def assign_track_ids(items):
     state["previous"]=[{"name":p["name"],"box":p["box"],"track_id":p["track_id"]} for p in items]
     return items
 
+_ROBOFLOW_GENERAL_CLIENT=None
+
+def roboflow_general_infer(image_path):
+    """General COCO-trained YOLO model used as a second opinion for non-e-waste objects."""
+    global _ROBOFLOW_GENERAL_CLIENT
+    key=(os.getenv("ROBOFLOW_API_KEY") or "").strip()
+    if _ROBOFLOW_GENERAL_CLIENT is None:
+        from inference_sdk import InferenceHTTPClient
+        _ROBOFLOW_GENERAL_CLIENT=InferenceHTTPClient(
+            api_url="https://serverless.roboflow.com",
+            api_key=key or None
+        )
+    model_id=os.getenv("GENERAL_OBJECT_MODEL_ID","yolov8n-640").strip()
+    return _ROBOFLOW_GENERAL_CLIENT.infer(image_path,model_id=model_id)
+
+def fuse_specialist_and_general(specialist,general):
+    """Prefer general-object evidence when the e-waste model conflicts; never force an unknown item into an e-waste class."""
+    def iou(a,b):
+        x1=max(a[0],b[0]); y1=max(a[1],b[1]); x2=min(a[2],b[2]); y2=min(a[3],b[3])
+        inter=max(0,x2-x1)*max(0,y2-y1)
+        aa=max(0,a[2]-a[0])*max(0,a[3]-a[1]); bb=max(0,b[2]-b[0])*max(0,b[3]-b[1])
+        return inter/max(1e-9,aa+bb-inter)
+    aliases={"fridge":"refrigerator","mobile":"cell phone","mobile phone":"cell phone","tv":"tv","television":"tv","pc":"laptop"}
+    used=set(); merged=[]
+    for item in specialist:
+        best_idx=None; best_score=0
+        for idx,g in enumerate(general):
+            score=iou(item["box"],g["box"])
+            if score>best_score: best_idx=idx; best_score=score
+        if best_idx is not None and best_score>=0.25:
+            g=general[best_idx]
+            a=aliases.get(item["name"].lower(),item["name"].lower())
+            b=aliases.get(g["name"].lower(),g["name"].lower())
+            if a==b:
+                out=item.copy(); out["verified"]=True
+                out["verification_source"]="e-waste specialist + general YOLO agreement"
+                out["category"]="matching electronic/appliance candidate"
+                used.add(best_idx)
+                merged.append(out)
+            else:
+                out=g.copy(); out["verified"]=False
+                out["category"]="general object; specialist disagreement"
+                out["specialist_candidate"]=item["name"]
+                out["candidate_labels"]=[g["name"],item["name"]]
+                out["verification_source"]="general-object model overruled conflicting e-waste label"
+                used.add(best_idx)
+                merged.append(out)
+        else:
+            out=item.copy()
+            out["name"]="Unverified object"
+            out["candidate_labels"]=[item["name"]]
+            out["verified"]=False
+            out["category"]="unverified specialist candidate"
+            out["verification_source"]="no matching general-object detection; do not treat candidate label as confirmed"
+            merged.append(out)
+    for idx,item in enumerate(general):
+        if idx in used: continue
+        out=item.copy(); out["verified"]=False
+        out["category"]="general object"
+        out["verification_source"]="general YOLO model prediction"
+        merged.append(out)
+    return merged
+
 @app.post("/api/track")
 @login_required
 def track():
     if "image" not in request.files: return jsonify(error="No camera frame received."),400
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f: request.files["image"].save(f.name); path=f.name
     try:
-        raw,ensemble_used=roboflow_ensemble(path)
-        items=assign_track_ids(roboflow_predictions(raw))
-        app.logger.warning("Roboflow live frame OK: ensemble=%s detections=%d labels=%s track_ids=%s",ensemble_used,len(items),[p["name"] for p in items],[p["track_id"] for p in items])
-        return jsonify(provider="roboflow-hosted",predictions=items,tracking=True,ensemble=ensemble_used,
-                       tracking_method="IoU association across successive hosted-model frames",
-                       verification="Two-model class-and-location consensus" if ensemble_used else "Single-model prediction; not independently verified")
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            specialist_future=pool.submit(roboflow_ensemble,path)
+            general_future=pool.submit(roboflow_general_infer,path)
+            raw,ensemble_used=specialist_future.result(timeout=35)
+            general_available=True
+            try:
+                general_raw=general_future.result(timeout=35)
+                general_items=roboflow_predictions(general_raw)
+            except Exception as general_exc:
+                general_available=False; general_items=[]
+                app.logger.warning("General YOLO cross-check unavailable: %s",type(general_exc).__name__)
+        specialist_items=roboflow_predictions(raw)
+        items=fuse_specialist_and_general(specialist_items,general_items) if general_available else [
+            {**p,"name":"Unverified object","candidate_labels":[p["name"]],"verified":False,
+             "category":"unverified specialist candidate","verification_source":"general-object model unavailable"}
+            for p in specialist_items
+        ]
+        items=assign_track_ids(items)
+        app.logger.warning("Live YOLO frame: specialist=%d general=%d merged=%d ensemble=%s",
+                           len(specialist_items),len(general_items),len(items),ensemble_used)
+        return jsonify(provider="roboflow-dual-yolo",predictions=items,tracking=True,
+                       specialist_model=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43"),
+                       general_model=os.getenv("GENERAL_OBJECT_MODEL_ID","yolov8n-640") if general_available else None,
+                       ensemble=ensemble_used,
+                       tracking_method="IoU association across successive dual-model frames",
+                       verification="Specialist and general YOLO agreement; conflicting specialist labels are replaced by general-object predictions. Unmatched specialist labels are marked unverified.")
     except Exception as exc:
-        app.logger.exception("Roboflow live inference failed (%s)",type(exc).__name__)
-        return jsonify(error="Roboflow live inference failed. Check the API key, model access and provider limits."),502
+        app.logger.exception("Dual-model live inference failed (%s)",type(exc).__name__)
+        return jsonify(error="Live YOLO inference failed. Check Roboflow API access and model availability."),502
     finally:
         try: os.unlink(path)
         except OSError: pass
