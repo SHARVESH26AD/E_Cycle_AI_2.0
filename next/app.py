@@ -7,7 +7,9 @@ from werkzeug.security import generate_password_hash, check_password_hash
 BASE=Path(__file__).resolve().parent
 DB=Path(os.getenv("DATABASE_PATH", str(BASE/"ecycle.db")))
 app=Flask(__name__)
-app.secret_key=os.getenv("ECYCLE_SECRET_KEY","development-only-change-me")
+secret_key=os.getenv("ECYCLE_SECRET_KEY")
+if not secret_key: raise RuntimeError("ECYCLE_SECRET_KEY must be configured in the deployment environment.")
+app.secret_key=secret_key
 app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_SECURE=True,MAX_CONTENT_LENGTH=18*1024*1024)
 
 def db():
