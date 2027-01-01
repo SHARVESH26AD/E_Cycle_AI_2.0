@@ -67,7 +67,7 @@ function renderResult(d){
  const draw=(p,i,parent)=>{
   const chunk=chunks[i]||raw,card=document.createElement('article');card.className='inspection-card';
   const top=document.createElement('div');top.className='inspection-card-head';
-  const h=document.createElement('h3');h.textContent=read(chunk,/(?:MOST LIKELY OBJECT(?:\\s*\\/\\s*CATEGORY)?|OBJECT|CATEGORY)\\s*[:—-]\\s*([^\\n]+)/i,p.name||'Electronic item').split(/[;|]/)[0];
+  const h=document.createElement('h3');h.textContent=read(chunk,/(?:MOST LIKELY OBJECT(?:\s*[/]\s*CATEGORY)?|OBJECT|CATEGORY)\s*[:—-]\s*([^\n]+)/i,p.name||'Electronic item').split(/[;|]/)[0];
   const conf=document.createElement('span');conf.className='inspection-confidence';conf.textContent=(Number(p.confidence||0)*100).toFixed(0)+'% match';top.append(h,conf);card.append(top);
   const grid=document.createElement('div');grid.className='inspection-fields';
   field(grid,'DESCRIPTION',read(chunk,/(?:VISIBLE DESCRIPTION|DESCRIPTION)\s*[:—-]\s*([^\n]+)/i,'Visible electronic item; category inferred from model label.'));
