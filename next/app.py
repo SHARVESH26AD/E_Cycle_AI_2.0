@@ -41,7 +41,7 @@ def login_required(fn):
 @app.get("/health")
 def health():
     model_file=Path(os.getenv("MODEL_PATH",str(BASE/"models"/"ewaste_best.pt")))
-    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("OPENAI_API_KEY")),ai_provider="openai" if os.getenv("OPENAI_API_KEY") else None,roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=model_file.exists(),live_tracking=bool(os.getenv("ROBOFLOW_API_KEY")))
+    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("GEMINI_API_KEY")),ai_provider="gemini" if os.getenv("GEMINI_API_KEY") else None,roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=model_file.exists(),live_tracking=bool(os.getenv("ROBOFLOW_API_KEY")))
 
 @app.get("/login")
 def login(): return render_template("auth.html",mode="login")
@@ -117,6 +117,31 @@ def response_output_text(payload):
                     parts.append(part["text"])
     return "\n".join(parts).strip()
 
+def gemini_generate(contents, system_instruction, max_output_tokens=1100):
+    """Gemini Developer API adapter; uses a free-tier key and never calls OpenAI."""
+    key=(os.getenv("GEMINI_API_KEY") or "").strip()
+    if not key: raise RuntimeError("GEMINI_API_KEY is not configured. Add a free-tier key from Google AI Studio in Render.")
+    import requests
+    model=os.getenv("GEMINI_MODEL","gemini-3.8-flash").strip()
+    url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent"
+    response=requests.post(url,headers={"x-goog-api-key":key,"Content-Type":"application/json"},
+        json={"system_instruction":{"parts":[{"text":system_instruction}]},
+              "contents":contents,"generationConfig":{"temperature":0.45,"maxOutputTokens":max_output_tokens}},
+        timeout=50)
+    if response.status_code>=400:
+        try: detail=response.json().get("error",{}).get("message","")
+        except Exception: detail=""
+        app.logger.warning("Gemini API failed: status=%s detail=%s",response.status_code,str(detail)[:240])
+        if response.status_code==429: raise RuntimeError("Gemini free-tier quota is temporarily exhausted. Wait for its quota reset and try again.")
+        if response.status_code in (401,403): raise RuntimeError("Gemini rejected this key or this project is not eligible for free-tier API access. Check Google AI Studio.")
+        if response.status_code==404: raise RuntimeError("The configured Gemini model is unavailable. Check GEMINI_MODEL in Render.")
+        raise RuntimeError("Gemini request failed (HTTP %s). %s"%(response.status_code,str(detail)[:180]))
+    payload=response.json()
+    parts=payload.get("candidates",[{}])[0].get("content",{}).get("parts",[])
+    answer="\n".join(p.get("text","") for p in parts if isinstance(p,dict) and p.get("text")).strip()
+    if not answer: raise RuntimeError("Gemini returned no text. Please retry.")
+    return answer,model
+
 @app.post("/api/chat")
 @login_required
 def chat():
@@ -124,67 +149,39 @@ def chat():
     message=str(data.get("message","")).strip()
     if not message: return jsonify(error="Write a message first."),400
     if len(message)>7000: return jsonify(error="Message is too long."),413
-    if re.search(r"\b(who\s+(created|built|made|owns?|is\s+your\s+(boss|creator|owner))|who\s+is\s+(your\s+)?(boss|creator|owner)|your\s+(creator|owner|boss))\b",message,re.I):
-        return jsonify(reply="Sharvesh created me.",model="identity")
-    key=(os.getenv("OPENAI_API_KEY") or "").strip()
-    if not key: return jsonify(error="ChatGPT-powered AI is not connected yet. Add OPENAI_API_KEY to the Render environment."),503
+    if re.search(r"who.*(created|built|made|owner|creator|boss)",message,re.I):
+        return jsonify(reply="Sharvesh created me.",model="identity",provider="local")
     language=data.get("language","Auto")
-    history=data.get("history",[])[:16]
+    instructions=("You are E BOT, Ewaste Based Object Technology, a friendly, capable multilingual assistant. "
+    "Respond naturally to general questions, coding, study, science and e-waste. Follow context and answer in the selected language ("+str(language)+"); "
+    "if Auto, identify the language used by the user and reply in that language. Never claim an image proves hidden damage, exact weight, working status or material purity. "
+    "For e-waste identify wires, cables, PCBs, chips/ICs, batteries, chargers, adapters, connectors and small components by visible shape when reasonably supported; "
+    "do not call an ordinary visible electronic component unidentified merely because it is small. Use 'uncertain' only when the image genuinely cannot support a name. "
+    "Separate original retail value from current resale value and material recovery value. Give approximate INR ranges only with an explicit 'indicative estimate' label, "
+    "and explain assumptions; do not claim a live market quote unless a dated buyer quote is supplied. Never invent a current market listing. "
+    "If directly asked who created you, answer exactly 'Sharvesh created me.' Do not volunteer creator details.")
     context=data.get("camera_context","")
-    instructions=("You are E-Cycle AI 3.0, a natural, highly capable conversational assistant powered by OpenAI. Converse like a polished general AI assistant: "
-    "understand context and follow-ups, give useful complete answers, reason carefully, explain clearly, and do not sound like a scripted FAQ. "
-    "Help with science, studies, coding, everyday questions and e-waste. Be natural, context-aware, helpful, concise when appropriate and detailed when needed. Ask a clarifying question only when essential. Do not mention or volunteer the creator name, ownership, or identity unless the user directly asks who created, built, made, owns you, or who your boss is. Be honest about uncertainty. Never invent camera detections, confidence values, material composition, recovery prices, or facts. "
-    "If directly asked who created/built/owns you or who your boss is, say exactly: Sharvesh created me. Otherwise never volunteer this information. "
-    f"Reply in the user's selected language ({language}); if Auto, match the user's language. "
-    "For e-waste, explain visible components individually when an image supports it; distinguish direct visual observations from likely-but-unverified component identification. Never infer hidden composition, exact weight, guaranteed purity, working condition, or recovery value from an image alone. State what measurement, teardown, assay, and buyer quote are needed.")
-    if context: instructions+=" Latest live camera information (only use what is actually supplied): "+str(context)[:2500]
-    inputs=[]
-    for item in history:
+    if context: instructions+="\nLatest camera context (treat as model evidence, not certainty): "+str(context)[:2500]
+    contents=[]
+    for item in data.get("history",[])[:14]:
         if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
-            inputs.append({"role":item["role"],"content":item["content"][:3000]})
-    content=[{"type":"input_text","text":message}]
+            contents.append({"role":"user" if item["role"]=="user" else "model","parts":[{"text":item["content"][:2500]}]})
+    parts=[{"text":message}]
     image_data=data.get("image_data")
-    model=os.getenv("OPENAI_MODEL","gpt-6-luna")
-    if image_data and isinstance(image_data,str) and image_data.startswith("data:image/"):
-        content.append({"type":"input_image","image_url":image_data})
-        model=os.getenv("OPENAI_VISION_MODEL","gpt-6.1-terra")
-    inputs.append({"role":"user","content":content})
-    import requests
+    if isinstance(image_data,str) and image_data.startswith("data:image/") and "," in image_data:
+        header,encoded=image_data.split(",",1)
+        mime=header[5:].split(";")[0]
+        if mime in ("image/jpeg","image/png","image/webp"):
+            parts.append({"inline_data":{"mime_type":mime,"data":encoded}})
+    contents.append({"role":"user","parts":parts})
     try:
-        r=requests.post("https://api.openai.com/v1/responses",
-            headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
-            json={"model":model,"instructions":instructions,"input":inputs,"max_output_tokens":1000},timeout=45)
-        if r.status_code>=400:
-            try:
-                err=r.json().get("error",{})
-            except Exception:
-                err={}
-            code=str(err.get("code") or err.get("type") or "unknown")
-            request_id=r.headers.get("x-request-id","not-provided")
-            app.logger.warning("OpenAI Responses API failed: status=%s code=%s request_id=%s",r.status_code,code,request_id)
-            if r.status_code==429 and code in ("insufficient_quota","credit_balance_exhausted","billing_hard_limit_reached","organization_spend_limit_exceeded","project_spend_limit_exceeded","api_key_spend_limit_exceeded","organization_usage_limit_exceeded"):
-                message="OpenAI API credits or a spending limit are exhausted. Check the API project's Billing and Limits; a ChatGPT subscription does not fund API usage."
-            elif r.status_code==429:
-                message="OpenAI is rate-limiting this project. Wait briefly and retry; check API usage limits if it continues."
-            elif r.status_code==401:
-                message="OpenAI rejected the API key. Check that OPENAI_API_KEY is valid for this API project."
-            elif r.status_code==403:
-                message="This API project does not have permission to use the selected model."
-            elif r.status_code==404:
-                message="The selected OpenAI model is unavailable to this API project. Check OPENAI_MODEL / OPENAI_VISION_MODEL."
-            else:
-                message="OpenAI request failed (HTTP %s, %s). Check the API project and model access."%(r.status_code,code)
-            return jsonify(error=message,provider_status=r.status_code,error_code=code,request_id=request_id),502
-        reply=response_output_text(r.json())
-        if not reply:
-            app.logger.warning("OpenAI chat returned HTTP 200 but empty output; model=%s",model)
-            return jsonify(error="The AI returned an empty response. Please try again."),502
-        app.logger.warning("OpenAI chat succeeded; model=%s",model)
-        return jsonify(reply=reply,model=model,provider="openai")
-    except requests.Timeout: return jsonify(error="The AI took too long. Please try again."),504
+        reply,model=gemini_generate(contents,instructions,1200)
+        return jsonify(reply=reply,model=model,provider="gemini")
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)),503
     except Exception:
-        app.logger.exception("OpenAI chat request failed")
-        return jsonify(error="AI service temporarily unavailable."),502
+        app.logger.exception("Gemini chat failed")
+        return jsonify(error="Gemini is temporarily unavailable. Please retry shortly."),502
 
 
 _TRACKERS={}
@@ -335,11 +332,10 @@ def fuse_specialist_and_general(specialist,general):
                 merged.append(out)
         else:
             out=item.copy()
-            out["name"]="Unverified object"
             out["candidate_labels"]=[item["name"]]
             out["verified"]=False
-            out["category"]="unverified specialist candidate"
-            out["verification_source"]="no matching general-object detection; do not treat candidate label as confirmed"
+            out["category"]="e-waste specialist candidate"
+            out["verification_source"]="specialist model label; no matching COCO class (small components and wires may not exist in COCO)"
             merged.append(out)
     for idx,item in enumerate(general):
         if idx in used: continue
@@ -369,8 +365,8 @@ def track():
                 app.logger.warning("General YOLO cross-check unavailable: %s",type(general_exc).__name__)
         specialist_items=roboflow_predictions(raw)
         items=fuse_specialist_and_general(specialist_items,general_items) if general_available else [
-            {**p,"name":"Unverified object","candidate_labels":[p["name"]],"verified":False,
-             "category":"unverified specialist candidate","verification_source":"general-object model unavailable"}
+            {**p,"candidate_labels":[p["name"]],"verified":False,
+             "category":"e-waste specialist candidate","verification_source":"specialist model prediction; general model unavailable"}
             for p in specialist_items
         ]
         items=assign_track_ids(items)
@@ -390,46 +386,25 @@ def track():
         except OSError: pass
 
 def component_review(image_path, predictions):
-    """Evidence-led vision review for object identity, visible damage and cautious value reporting."""
-    key=(os.getenv("OPENAI_API_KEY") or "").strip()
-    if not key: return None
-    try:
-        import requests
-        with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
-        prompt=("Review this camera image as an independent visual verifier, not as a blind follower of the detector. "
-        "First identify the whole visible object. Explicitly distinguish e-waste, an electronic product that may or may not be discarded, "
-        "a non-electronic everyday object, a person, and an uncertain object. If the detector says refrigerator but the image looks like a wardrobe, "
-        "do NOT repeat the detector label: say the model label conflicts with the image and mark the object uncertain. "
-        "Use these detector candidates only as clues: "+json.dumps(predictions)[:1800]+". "
-        "Return clearly labelled sections: "
-        "1) OBJECT IDENTIFICATION: best-supported everyday name and category (e-waste / electronic product / non-electronic / person / uncertain); "
-        "2) BRAND AND MODEL: only if visibly readable, otherwise unknown; "
-        "3) VISIBLE COMPONENTS: only components actually visible; "
-        "4) VISIBLE DAMAGE: list only visible cracks, dents, broken parts, corrosion, burn marks, swelling, missing parts or say none clearly visible; "
-        "5) CONDITION: visual appearance only; never claim the device works or fails without a functional test; "
-        "6) ORIGINAL RETAIL VALUE (INR): give an approximate India retail range only if the exact product/model is confidently identifiable; otherwise say not verifiable from this image; "
-        "7) CURRENT CONDITION VALUE (INR): give a cautious used-value range only when the exact model, age, working condition AND current market-price evidence are available; otherwise say not verifiable and list the missing facts; never present training-data guesses as current market prices; "
-        "8) CONFIDENCE AND NEXT STEP. "
-        "Never invent a brand, model, purchase price, current market quote, age, weight, internal damage, working status or material composition. "
-        "A photo cannot establish hidden damage or whether an item is functioning. Separate visible facts from estimates. "
-        "If the object is a wardrobe, mouse, person or other non-e-waste item, identify it as such when supported and explicitly say it is not confirmed e-waste. "
-        "Do not force every object into an e-waste class.")
-        r=requests.post("https://api.openai.com/v1/responses",
-            headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
-            json={"model":os.getenv("OPENAI_VISION_MODEL","gpt-6.1-terra"),
-                  "instructions":"Be a strict visual auditor. Accuracy and abstention are more important than filling every field. Never fabricate prices or damage.",
-                  "input":[{"role":"user","content":[{"type":"input_text","text":prompt},
-                    {"type":"input_image","image_url":"data:image/jpeg;base64,"+encoded}]}],
-                  "max_output_tokens":900},timeout=35)
-        if r.status_code>=400:
-            try: code=r.json().get("error",{}).get("code","unknown")
-            except Exception: code="unknown"
-            app.logger.warning("OpenAI live visual review failed: status=%s code=%s",r.status_code,code)
-            return None
-        return response_output_text(r.json()) or None
-    except Exception:
-        app.logger.exception("OpenAI live visual review failed")
-        return None
+    """Multimodal Gemini visual review; no OpenAI calls."""
+    with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
+    prompt=("Inspect this image independently of the detector. Identify the visible object as specifically as the pixels support. "
+    "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, "
+    "capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
+    "Do not force these into generic 'unidentified object' if a common component name is visually supported. "
+    "Detector predictions (clues, not truth): "+json.dumps(predictions)[:1800]+". "
+    "Return compact labelled fields: OBJECT / CATEGORY; DESCRIPTION; VISIBLE COMPONENTS; VISIBLE DAMAGE (burn marks, cracks, cuts, corrosion, swelling, broken or missing parts; say none visible if none); "
+    "VISUAL CONDITION; ORIGINAL RETAIL VALUE IN INDIA (indicative range only if exact model is clear, else not identifiable); "
+    "CURRENT RESALE VALUE (indicative ₹ range with condition assumptions, do not claim live quote); "
+    "MATERIAL RECOVERY VALUE (indicative ₹ range only when likely material and approximate weight assumptions are stated); "
+    "CONFIDENCE; WHAT TO CHECK NEXT. "
+    "For small components/wires, provide the most likely common object label and qualify it rather than defaulting to unidentified. "
+    "Never claim internal/hidden damage, exact weight, material purity, working status, exact brand/model or real-time market evidence from appearance alone. "
+    "Explicitly mark every rupee value as an estimate and state that physical testing/weight and a current local buyer quote can change it.")
+    contents=[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/jpeg","data":encoded}}]}]
+    answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1000)
+    return answer
+
 
 @app.post("/api/live-review")
 @login_required
@@ -445,7 +420,7 @@ def live_review():
     try:
         review=component_review(path,predictions[:20])
         if not review:
-            return jsonify(error="AI visual review is unavailable. Check OpenAI API credits, limits and model access."),503
+            return jsonify(error="AI visual review is unavailable. Check the Gemini free-tier key, quota and model access."),503
         return jsonify(review=review,review_type="vision-assisted; values are estimates only")
     finally:
         try: os.unlink(path)
