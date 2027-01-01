@@ -8,7 +8,7 @@ BASE=Path(__file__).resolve().parent
 DB=Path(os.getenv("DATABASE_PATH", str(BASE/"ecycle.db")))
 app=Flask(__name__)
 app.secret_key=os.getenv("ECYCLE_SECRET_KEY","development-only-change-me")
-app.config["MAX_CONTENT_LENGTH"]=18*1024*1024
+app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_SECURE=True,MAX_CONTENT_LENGTH=18*1024*1024)
 
 def db():
     if "db" not in g:
