@@ -36,3 +36,28 @@
 @keyframes headMove{0%,80%,100%{transform:rotate(0)}85%{transform:rotate(1deg)}92%{transform:rotate(-1deg)}}
 @keyframes armIdle{50%{transform:rotate(8deg)}}
 @keyframes headTalk{to{transform:translateY(-1px) rotate(1deg)}}
+
+/* E-Cycle AI 3D interaction layer: restrained depth, responsive hover and ambient motion. */
+:root{--depth-shadow:0 22px 45px rgba(0,0,0,.28)}
+.feature-card,.stats article,.brand-mark,.feature-icon,.assistant-avatar,.hero-visual,.impact-strip,.primary,.secondary,.upload-btn,.icon-btn,.send-btn,.voice-btn,.attach-btn,.nav,.robot-head{transform-style:preserve-3d;backface-visibility:hidden;transition:transform .28s cubic-bezier(.2,.75,.25,1),box-shadow .28s,border-color .28s,filter .28s}
+.depth-ready{will-change:transform}
+.feature-card,.stats article{perspective:900px}
+.feature-card:hover,.stats article:hover{transform:perspective(900px) rotateX(var(--tilt-x,3deg)) rotateY(var(--tilt-y,-4deg)) translate3d(0,-7px,18px);box-shadow:var(--depth-shadow);border-color:#55d9ed}
+.feature-card .feature-icon,.stats article span{transform:translateZ(18px)}
+.primary:hover,.secondary:hover,.upload-btn:hover,.icon-btn:hover,.send-btn:hover,.voice-btn:hover,.attach-btn:hover{transform:perspective(700px) rotateX(var(--tilt-x,4deg)) rotateY(var(--tilt-y,-5deg)) translate3d(0,-3px,9px);filter:brightness(1.12);box-shadow:0 12px 24px #0005}
+.primary:active,.secondary:active,.upload-btn:active,.icon-btn:active,.send-btn:active,.voice-btn:active,.attach-btn:active{transform:translate3d(0,1px,-2px) scale(.97)}
+.nav:hover{transform:perspective(600px) rotateY(-4deg) translateX(4px);color:#fff}
+.brand-mark{box-shadow:0 8px 18px #43ddec33;animation:brandDepth 5s ease-in-out infinite}
+.feature-icon,.assistant-avatar{box-shadow:0 8px 20px #5ad8f022;animation:iconLevitate 5s ease-in-out infinite}
+.feature-card:nth-child(2) .feature-icon{animation-delay:-1.4s}.feature-card:nth-child(3) .feature-icon{animation-delay:-2.8s}
+.hero-visual{animation:heroDepth 7s ease-in-out infinite;transform-origin:center}
+.orbit{transform-style:preserve-3d;animation:orbit3d 16s linear infinite}
+.orbit-b{animation-direction:reverse;animation-duration:22s}
+.impact-strip:hover{transform:perspective(1100px) rotateX(1deg) translateZ(5px);box-shadow:var(--depth-shadow)}
+.robot-head{filter:drop-shadow(0 16px 16px #0006)}
+@keyframes brandDepth{0%,100%{transform:perspective(500px) rotateY(-8deg) rotateX(3deg) translateY(0)}50%{transform:perspective(500px) rotateY(8deg) rotateX(-3deg) translateY(-3px)}}
+@keyframes iconLevitate{0%,100%{transform:translate3d(0,0,12px) rotateY(-5deg)}50%{transform:translate3d(0,-5px,20px) rotateY(6deg)}}
+@keyframes heroDepth{0%,100%{transform:perspective(1000px) rotateY(-2deg) rotateX(1deg) translateY(0)}50%{transform:perspective(1000px) rotateY(2deg) rotateX(-1deg) translateY(-6px)}}
+@keyframes orbit3d{from{transform:rotateZ(0) rotateX(58deg)}to{transform:rotateZ(360deg) rotateX(58deg)}}
+@media(hover:none){.feature-card:hover,.stats article:hover,.primary:hover,.secondary:hover,.upload-btn:hover,.icon-btn:hover,.send-btn:hover,.voice-btn:hover,.attach-btn:hover,.impact-strip:hover,.nav:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
