@@ -41,7 +41,7 @@ def login_required(fn):
 @app.get("/health")
 def health():
     model_file=Path(os.getenv("MODEL_PATH",str(BASE/"models"/"ewaste_best.pt")))
-    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("GROQ_API_KEY")),roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=model_file.exists(),live_tracking=bool(os.getenv("ROBOFLOW_API_KEY")))
+    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("OPENAI_API_KEY")),ai_provider="openai" if os.getenv("OPENAI_API_KEY") else None,roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=model_file.exists(),live_tracking=bool(os.getenv("ROBOFLOW_API_KEY")))
 
 @app.get("/login")
 def login(): return render_template("auth.html",mode="login")
@@ -105,6 +105,17 @@ def speak_audio():
     except Exception:
         return jsonify(error="Multilingual speech service is unavailable; use the browser voice fallback."),503
 
+def response_output_text(payload):
+    if isinstance(payload,dict) and isinstance(payload.get("output_text"),str):
+        return payload["output_text"].strip()
+    parts=[]
+    for item in (payload.get("output",[]) if isinstance(payload,dict) else []):
+        if item.get("type")=="message":
+            for part in item.get("content",[]):
+                if part.get("type")=="output_text" and isinstance(part.get("text"),str):
+                    parts.append(part["text"])
+    return "\n".join(parts).strip()
+
 @app.post("/api/chat")
 @login_required
 def chat():
@@ -114,37 +125,44 @@ def chat():
     if len(message)>7000: return jsonify(error="Message is too long."),413
     if re.search(r"\b(who\s+(created|built|made|owns?|is\s+your\s+(boss|creator|owner))|who\s+is\s+(your\s+)?(boss|creator|owner)|your\s+(creator|owner|boss))\b",message,re.I):
         return jsonify(reply="Sharvesh created me.",model="identity")
-    key=os.getenv("GROQ_API_KEY")
-    if not key: return jsonify(error="AI chat is not connected yet. Add GROQ_API_KEY to this new Render service."),503
+    key=os.getenv("OPENAI_API_KEY")
+    if not key: return jsonify(error="ChatGPT-powered AI is not connected yet. Add OPENAI_API_KEY to the Render environment."),503
     language=data.get("language","Auto")
     history=data.get("history",[])[:16]
     context=data.get("camera_context","")
-    system=("You are E-Cycle AI 3.0, a natural, highly capable conversational assistant. Converse like a polished general AI assistant: "
-    "understand context and follow-ups, give useful complete answers, reason carefully, explain clearly, remember the current conversation, and do not sound like a scripted FAQ. "
-    "You can help with science, studies, coding, everyday questions and e-waste. Behave like a high-quality general-purpose conversational AI: natural, context-aware, helpful, concise when appropriate and detailed when needed. Ask a clarifying question only when essential. Do not mention or volunteer the creator name, ownership, or identity unless the user directly asks who created, built, made, owns you, or who your boss is. Be honest about uncertainty. Never invent camera detections, confidence values, material composition, recovery prices, or facts. "
+    instructions=("You are E-Cycle AI 3.0, a natural, highly capable conversational assistant powered by OpenAI. Converse like a polished general AI assistant: "
+    "understand context and follow-ups, give useful complete answers, reason carefully, explain clearly, and do not sound like a scripted FAQ. "
+    "Help with science, studies, coding, everyday questions and e-waste. Be natural, context-aware, helpful, concise when appropriate and detailed when needed. Ask a clarifying question only when essential. Do not mention or volunteer the creator name, ownership, or identity unless the user directly asks who created, built, made, owns you, or who your boss is. Be honest about uncertainty. Never invent camera detections, confidence values, material composition, recovery prices, or facts. "
     "If directly asked who created/built/owns you or who your boss is, say exactly: Sharvesh created me. Otherwise never volunteer this information. "
     f"Reply in the user's selected language ({language}); if Auto, match the user's language. "
-    "For e-waste, explain visible components individually when the image supports it; distinguish direct visual observations from likely-but-unverified component identification. Never infer hidden composition, exact weight, guaranteed purity, working condition, or recovery value from an image alone. State what measurement, teardown, assay, and buyer quote are needed.")
-    if context: system+=" Latest live camera information (only use what is actually supplied): "+str(context)[:2500]
-    messages=[{"role":"system","content":system}]
+    "For e-waste, explain visible components individually when an image supports it; distinguish direct visual observations from likely-but-unverified component identification. Never infer hidden composition, exact weight, guaranteed purity, working condition, or recovery value from an image alone. State what measurement, teardown, assay, and buyer quote are needed.")
+    if context: instructions+=" Latest live camera information (only use what is actually supplied): "+str(context)[:2500]
+    inputs=[]
     for item in history:
         if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
-            messages.append({"role":item["role"],"content":item["content"][:3000]})
+            inputs.append({"role":item["role"],"content":item["content"][:3000]})
+    content=[{"type":"input_text","text":message}]
     image_data=data.get("image_data")
-    user_content=message
-    model=os.getenv("GROQ_MODEL","qwen/qwen3.8-27b")
+    model=os.getenv("OPENAI_MODEL","gpt-6-luna")
     if image_data and isinstance(image_data,str) and image_data.startswith("data:image/"):
-        model=os.getenv("GROQ_VISION_MODEL","qwen/qwen3.8-27b")
-        user_content=[{"type":"text","text":message+"\nDescribe only what is visible. Separate observations from uncertain inferences."},{"type":"image_url","image_url":{"url":image_data}}]
-    messages.append({"role":"user","content":user_content})
+        content.append({"type":"input_image","image_url":image_data})
+        model=os.getenv("OPENAI_VISION_MODEL","gpt-6.1-terra")
+    inputs.append({"role":"user","content":content})
     import requests
     try:
-        r=requests.post("https://api.groq.com/openai/v1/chat/completions",headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},json={"model":model,"messages":messages,"temperature":0.55,"max_tokens":1000},timeout=25)
-        if r.status_code>=400: return jsonify(error="AI provider error. Check the configured model and API account."),502
-        reply=r.json()["choices"][0]["message"]["content"].strip()
-        return jsonify(reply=reply,model=model)
+        r=requests.post("https://api.openai.com/v1/responses",
+            headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+            json={"model":model,"instructions":instructions,"input":inputs,"max_output_tokens":1000},timeout=45)
+        if r.status_code>=400:
+            app.logger.warning("OpenAI Responses API returned HTTP %s",r.status_code)
+            return jsonify(error="OpenAI could not complete the request. Check API billing, key permissions and model access."),502
+        reply=response_output_text(r.json())
+        if not reply: return jsonify(error="The AI returned an empty response. Please try again."),502
+        return jsonify(reply=reply,model=model,provider="openai")
     except requests.Timeout: return jsonify(error="The AI took too long. Please try again."),504
-    except Exception: return jsonify(error="AI service temporarily unavailable."),502
+    except Exception:
+        app.logger.exception("OpenAI chat request failed")
+        return jsonify(error="AI service temporarily unavailable."),502
 
 
 _TRACKER_PREVIOUS=[]
@@ -208,19 +226,26 @@ def track():
         except OSError: pass
 
 def component_review(image_path, predictions):
-    """Optional vision-model review; observations only, never a recycler quote."""
-    key=os.getenv("GROQ_API_KEY")
+    """OpenAI vision review; observations only, never a recycler quote."""
+    key=os.getenv("OPENAI_API_KEY")
     if not key: return None
     try:
         import requests
         with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
         prompt=("Inspect this e-waste image for visibly identifiable components. Return concise plain text with: (1) each component actually visible, (2) its likely function, (3) material only if visually supportable and label uncertain guesses, (4) safe recovery route. Model detections: "+json.dumps(predictions)[:1800]+". Do not invent hidden components, exact composition, weight, purity, condition, prices, or recycler offers. If unclear, say so. End with: Recovery value cannot be calculated from an image; measured weight, verified material grade and a current buyer quote are required.")
-        r=requests.post("https://api.groq.com/openai/v1/chat/completions",
+        r=requests.post("https://api.openai.com/v1/responses",
             headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
-            json={"model":os.getenv("GROQ_VISION_MODEL","qwen/qwen3.8-27b"),"messages":[{"role":"user","content":[{"type":"text","text":prompt},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+encoded}}]}],"temperature":0.2,"max_tokens":700},timeout=22)
-        if r.status_code>=400: return None
-        return r.json()["choices"][0]["message"]["content"].strip()
+            json={"model":os.getenv("OPENAI_VISION_MODEL","gpt-6.1-terra"),
+                  "instructions":"Be evidence-based. Describe only visible details and clearly label uncertainty.",
+                  "input":[{"role":"user","content":[{"type":"input_text","text":prompt},
+                    {"type":"input_image","image_url":"data:image/jpeg;base64,"+encoded}]}],
+                  "max_output_tokens":700},timeout=35)
+        if r.status_code>=400:
+            app.logger.warning("OpenAI component review returned HTTP %s",r.status_code)
+            return None
+        return response_output_text(r.json()) or None
     except Exception:
+        app.logger.exception("OpenAI component review failed")
         return None
 
 def save_scan(provider,predictions,quality_warnings,notice):
