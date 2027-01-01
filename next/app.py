@@ -78,6 +78,13 @@ def home(): return render_template("index.html",username=session.get("username",
 def speak_audio():
     data=request.get_json(silent=True) or {}
     text=str(data.get("text","")).strip()[:1800]
+    # Remove Markdown and markup before synthesis so punctuation is not spoken aloud.
+    text=re.sub(r"!\[([^\]]*)\]\([^)]+\)",r"\1",text)
+    text=re.sub(r"\[([^\]]+)\]\([^)]+\)",r"\1",text)
+    text=re.sub(r"https?://\S+"," ",text)
+    text=re.sub(r"(?m)^\s{0,3}#{1,6}\s*|(?m)^\s*>\s?","",text)
+    text=re.sub(r"\*\*|__|~~|[*_]|[{}\[\]<>|#]"," ",text)
+    text=re.sub(r"\s+"," ",text).strip()
     lang=str(data.get("language","Auto"))
     if not text: return jsonify(error="No speech text."),400
     voices={"English":"en-IN-NeerjaNeural","தமிழ்":"ta-IN-PallaviNeural","हिन्दी":"hi-IN-SwaraNeural","తెలుగు":"te-IN-ShrutiNeural","ಕನ್ನಡ":"kn-IN-SapnaNeural","മലയാളം":"ml-IN-SobhanaNeural","বাংলা":"bn-IN-TanishaaNeural","मराठी":"mr-IN-AarohiNeural","Español":"es-ES-ElviraNeural","Français":"fr-FR-DeniseNeural","العربية":"ar-SA-ZariyahNeural","中文":"zh-CN-XiaoxiaoNeural","日本語":"ja-JP-NanamiNeural"}
