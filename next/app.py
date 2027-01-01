@@ -188,7 +188,7 @@ def analyze():
                 if float(cv2.Laplacian(gray,cv2.CV_64F).var())<55: quality.append("Image may be blurry; hold the camera steady and refocus.")
                 if min(frame.shape[:2])<300: quality.append("Image resolution is low; move closer or upload a higher-resolution image.")
         except Exception: pass
-        model_path=os.getenv("MODEL_PATH","")
+        model_path=os.getenv("MODEL_PATH",str(BASE/"models"/"ewaste_best.pt"))
         if model_path and Path(model_path).exists():
             from ultralytics import YOLO
             model=YOLO(model_path)
