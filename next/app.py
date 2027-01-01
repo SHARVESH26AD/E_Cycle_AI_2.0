@@ -94,9 +94,14 @@ def chat():
     for item in history:
         if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
             messages.append({"role":item["role"],"content":item["content"][:3000]})
-    messages.append({"role":"user","content":message})
-    import requests
+    image_data=data.get("image_data")
+    user_content=message
     model=os.getenv("GROQ_MODEL","llama-3.3-70b-versatile")
+    if image_data and isinstance(image_data,str) and image_data.startswith("data:image/"):
+        model=os.getenv("GROQ_VISION_MODEL","meta-llama/llama-4-scout-17b-16e-instruct")
+        user_content=[{"type":"text","text":message+"\\nDescribe only what is visible. Separate observations from uncertain inferences."},{"type":"image_url","image_url":{"url":image_data}}]
+    messages.append({"role":"user","content":user_content})
+    import requests
     try:
         r=requests.post("https://api.groq.com/openai/v1/chat/completions",headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},json={"model":model,"messages":messages,"temperature":0.55,"max_tokens":1000},timeout=35)
         if r.status_code>=400: return jsonify(error="AI provider error. Check the configured model and API account."),502
@@ -104,6 +109,32 @@ def chat():
         return jsonify(reply=reply,model=model)
     except requests.Timeout: return jsonify(error="The AI took too long. Please try again."),504
     except Exception: return jsonify(error="AI service temporarily unavailable."),502
+
+
+_TRACKER=None
+_TRACKER_PATH=None
+@app.post("/api/track")
+@login_required
+def track():
+    global _TRACKER,_TRACKER_PATH
+    model_path=os.getenv("MODEL_PATH","")
+    if not model_path or not Path(model_path).exists(): return jsonify(error="Local YOLO weights are not installed; live tracking is unavailable."),503
+    if "image" not in request.files: return jsonify(error="No camera frame received."),400
+    with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f: request.files["image"].save(f.name); path=f.name
+    try:
+        from ultralytics import YOLO
+        if _TRACKER is None or _TRACKER_PATH!=model_path: _TRACKER=YOLO(model_path); _TRACKER_PATH=model_path
+        results=_TRACKER.track(path,persist=True,conf=float(os.getenv("YOLO_CONF","0.25")),imgsz=int(os.getenv("YOLO_IMGSZ","640")),verbose=False)
+        items=[]
+        for result in results:
+            for box in result.boxes:
+                cls=int(box.cls[0]); tid=int(box.id[0]) if box.id is not None else None
+                items.append({"name":_TRACKER.names.get(cls,str(cls)),"confidence":round(float(box.conf[0]),3),"track_id":tid,"box":[round(float(x),2) for x in box.xyxy[0].tolist()]})
+        return jsonify(provider="ultralytics-track",predictions=items,tracking=True)
+    except Exception: return jsonify(error="YOLO tracking failed for this frame."),500
+    finally:
+        try: os.unlink(path)
+        except OSError: pass
 
 @app.post("/api/analyze")
 @login_required
