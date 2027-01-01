@@ -135,7 +135,7 @@ def chat():
     model=os.getenv("GROQ_MODEL","llama-3.3-70b-versatile")
     if image_data and isinstance(image_data,str) and image_data.startswith("data:image/"):
         model=os.getenv("GROQ_VISION_MODEL","meta-llama/llama-4-scout-17b-16e-instruct")
-        user_content=[{"type":"text","text":message+"\\nDescribe only what is visible. Separate observations from uncertain inferences."},{"type":"image_url","image_url":{"url":image_data}}]
+        user_content=[{"type":"text","text":message+"\nDescribe only what is visible. Separate observations from uncertain inferences."},{"type":"image_url","image_url":{"url":image_data}}]
     messages.append({"role":"user","content":user_content})
     import requests
     try:
