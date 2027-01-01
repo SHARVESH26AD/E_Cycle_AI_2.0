@@ -37,7 +37,8 @@ def login_required(fn):
 
 @app.get("/health")
 def health():
-    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("GROQ_API_KEY")),roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=bool(os.getenv("MODEL_PATH") and Path(os.getenv("MODEL_PATH")).exists()))
+    model_file=Path(os.getenv("MODEL_PATH",str(BASE/"models"/"ewaste_best.pt")))
+    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("GROQ_API_KEY")),roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=model_file.exists())
 
 @app.get("/login")
 def login(): return render_template("auth.html",mode="login")
@@ -149,7 +150,7 @@ _TRACKER_PATH=None
 @login_required
 def track():
     global _TRACKER,_TRACKER_PATH
-    model_path=os.getenv("MODEL_PATH","")
+    model_path=os.getenv("MODEL_PATH",str(BASE/"models"/"ewaste_best.pt"))
     if not model_path or not Path(model_path).exists(): return jsonify(error="Local YOLO weights are not installed; live tracking is unavailable."),503
     if "image" not in request.files: return jsonify(error="No camera frame received."),400
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f: request.files["image"].save(f.name); path=f.name
