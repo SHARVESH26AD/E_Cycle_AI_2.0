@@ -61,3 +61,8 @@
 @keyframes orbit3d{from{transform:rotateZ(0) rotateX(58deg)}to{transform:rotateZ(360deg) rotateX(58deg)}}
 @media(hover:none){.feature-card:hover,.stats article:hover,.primary:hover,.secondary:hover,.upload-btn:hover,.icon-btn:hover,.send-btn:hover,.voice-btn:hover,.attach-btn:hover,.impact-strip:hover,.nav:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+.panel:hover{transform:perspective(1400px) rotateX(.45deg) rotateY(-.35deg) translateZ(3px);box-shadow:0 18px 38px #0004;border-color:#314b70}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#4fe4ee!important;box-shadow:0 0 0 3px #4fe4ee20,0 8px 18px #0003;transform:translateZ(4px)}
+.result-list tr{transition:transform .2s ease,background .2s ease;transform-style:preserve-3d}.result-list tr:hover{transform:perspective(700px) rotateX(1.5deg) translateZ(5px);background:#142a40}
+.component-insights{transform-style:preserve-3d;transition:transform .25s ease,border-color .25s}.component-insights:hover{transform:perspective(900px) rotateX(.7deg) translateZ(5px);border-color:#4c7d99}
