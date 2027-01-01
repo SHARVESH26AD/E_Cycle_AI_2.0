@@ -20,6 +20,11 @@ function speakRobot(message){
  window.speechSynthesis.speak(utterance);
 }
 if(robot){
+ robot.setAttribute('role','button');
+ robot.setAttribute('tabindex','0');
+ robot.setAttribute('aria-label','Talk to E-Cycle AI');
+ robot.addEventListener('click',()=>speakRobot('Hello! I am E-Cycle AI. Ask me anything, or open AI Conversation to chat with me.'));
+ robot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();speakRobot('Hello! I am E-Cycle AI. Ask me anything, or open AI Conversation to chat with me.')}});
  robot.addEventListener('pointermove',e=>{const r=robot.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5;const y=(e.clientY-r.top)/r.height-.5;robot.style.setProperty('--look-x',Math.max(-5,Math.min(5,x*10))+'px');robot.style.setProperty('--look-y',Math.max(-3,Math.min(3,y*6))+'px');});
  robot.addEventListener('pointerleave',()=>{robot.style.setProperty('--look-x','0px');robot.style.setProperty('--look-y','0px');});
  const gestures=['gesture-explain','gesture-wave','gesture-point'];
@@ -47,6 +52,9 @@ function showResult(d){const status=d.status==='detected'?'MODEL DETECTED':'REVI
 async function loadHistory(){try{const r=await fetch('/api/history');if(!r.ok)throw Error();scanItems=await r.json();renderHistory();}catch{$('historyFull').textContent='Sign in to view your saved scan history.'}}
 function renderHistory(){const rows=scanItems.map(x=>'<div class="history-row"><div><b>'+escapeHtml(x.object||'Unknown')+'</b><small>'+escapeHtml(x.title||'Scan')+'</small></div><div>'+escapeHtml(x.filename)+'</div><div>'+escapeHtml(new Date(x.created_at).toLocaleString())+'</div><div class="result-tag">'+(x.status==='detected'?'IDENTIFIED':'REVIEW')+'</div></div>').join('');$('historyFull').innerHTML=rows||'<p>No scans yet. Your completed scans will appear here.</p>';$('totalScans').textContent=scanItems.length;$('identifiedScans').textContent=scanItems.filter(x=>x.status==='detected').length;$('reviewScans').textContent=scanItems.filter(x=>x.status!=='detected').length;$('analyticsList').innerHTML=rows||'No activity yet.'}
 loadHistory();
+const chatPanel=document.querySelector('.chat-panel');
+const chatMount=$('conversationChatMount');
+if(chatPanel&&chatMount)chatMount.appendChild(chatPanel);
 document.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b===btn));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+btn.dataset.view));if(btn.dataset.view==='history'||btn.dataset.view==='analytics')loadHistory()}));
 const chatForm=$('chatForm'),chatInput=$('chatInput'),chatMessages=$('chatMessages');
 function addMessage(message,who,imageUrl){const el=document.createElement('div');el.className='message '+(who==='bot'?'bot-message':'user-message');const name=document.createElement('b');name.textContent=who==='bot'?'E-Cycle AI':'You';const p=document.createElement('p');p.textContent=message;el.append(name,p);if(imageUrl){const img=document.createElement('img');img.src=imageUrl;img.alt='Attached image';img.className='chat-attachment-preview';el.append(img);}chatMessages.append(el);chatMessages.scrollTop=chatMessages.scrollHeight;if(who==='bot'&&speakReplies&&'speechSynthesis'in window){speakRobot(message)}}
