@@ -165,8 +165,7 @@ def chat():
         return jsonify(error="AI service temporarily unavailable."),502
 
 
-_TRACKER_PREVIOUS=[]
-_TRACKER_NEXT_ID=1
+_TRACKERS={}
 _ROBOFLOW_CLIENT=None
 
 def roboflow_infer(image_path):
@@ -188,7 +187,10 @@ def roboflow_predictions(raw):
     return items
 
 def assign_track_ids(items):
-    global _TRACKER_PREVIOUS,_TRACKER_NEXT_ID
+    # Keep tracking state isolated per signed-in account.
+    uid=str(session.get("uid","anonymous"))
+    state=_TRACKERS.setdefault(uid,{"previous":[],"next_id":1})
+    previous=state["previous"]
     def iou(a,b):
         x1=max(a[0],b[0]); y1=max(a[1],b[1]); x2=min(a[2],b[2]); y2=min(a[3],b[3])
         inter=max(0,x2-x1)*max(0,y2-y1)
@@ -197,15 +199,15 @@ def assign_track_ids(items):
     used=set()
     for item in items:
         best=None; score=0.0
-        for j,old in enumerate(_TRACKER_PREVIOUS):
+        for j,old in enumerate(previous):
             if j in used or old["name"]!=item["name"]: continue
             candidate=iou(item["box"],old["box"])
             if candidate>score: best=j; score=candidate
         if best is not None and score>=0.25:
-            item["track_id"]=_TRACKER_PREVIOUS[best]["track_id"]; used.add(best)
+            item["track_id"]=previous[best]["track_id"]; used.add(best)
         else:
-            item["track_id"]=_TRACKER_NEXT_ID; _TRACKER_NEXT_ID+=1
-    _TRACKER_PREVIOUS=[{"name":p["name"],"box":p["box"],"track_id":p["track_id"]} for p in items]
+            item["track_id"]=state["next_id"]; state["next_id"]+=1
+    state["previous"]=[{"name":p["name"],"box":p["box"],"track_id":p["track_id"]} for p in items]
     return items
 
 @app.post("/api/track")
