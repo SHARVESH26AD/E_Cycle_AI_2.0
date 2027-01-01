@@ -16,7 +16,7 @@ function detectVoiceLanguage(text,selected='Auto'){
  const browser=(navigator.language||'en-IN').toLowerCase();
  return browser.startsWith('ta')?'ta-IN':browser.startsWith('hi')?'hi-IN':browser.startsWith('te')?'te-IN':browser.startsWith('kn')?'kn-IN':browser.startsWith('ml')?'ml-IN':browser.startsWith('bn')?'bn-IN':browser.startsWith('mr')?'mr-IN':browser.startsWith('es')?'es-ES':browser.startsWith('fr')?'fr-FR':browser.startsWith('ar')?'ar-SA':browser.startsWith('zh')?'zh-CN':browser.startsWith('ja')?'ja-JP':'en-IN';
 }
-function cleanSpeechText(value){return String(value||'').replace(/```[\\s\\S]*?```/g,' ').replace(/`([^`]*)`/g,'$1').replace(/!?\\[([^\\]]*)\\]\\([^)]*\\)/g,'$1').replace(/^\\s{0,3}#{1,6}\\s*/gm,'').replace(/^\\s*[-*_]{3,}\\s*$/gm,'').replace(/\\*\\*|__|~~|\\*|_/g,'').replace(/[>#|{}\\[\\]<>]/g,' ').replace(/\\s+/g,' ').trim();}
+function cleanSpeechText(value){return String(value||'').replace(/\*\*|__|~~|\*|_/g,'').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/^\s*[-*_]{3,}\s*$/gm,'').replace(/[>#|{}\[\]<>]/g,' ').replace(/[\\^~]/g,' ').replace(/\s+/g,' ').trim();}
 async function speak(text){
  if(!speakReplies||!text)return;
  text=cleanSpeechText(text);if(!text)return;
@@ -87,7 +87,7 @@ async function requestLiveReview(blob,d,signature){
  lastLiveReviewSignature=signature;lastLiveReviewAt=now;liveReviewBusy=true;
  const fd=new FormData();fd.append('image',blob,'live-review.jpg');fd.append('predictions',JSON.stringify(d.predictions.slice(0,20)));
  try{
-  const r=await fetch('/api/live-review',{method:'POST',body:fd});const result=await r.json();
+  const r=await fetch('/api/live-review',{method:'POST',body:fd});const raw=await r.text();let result={};try{result=raw?JSON.parse(raw):{}}catch(parseError){result={error:'The visual review server returned an unreadable response.'}};
   if(!r.ok)throw new Error(result.error||'AI visual review unavailable');
   d.component_insights=result.review;lastDetection=d;renderResult(d);
   $('liveStatus').textContent='YOLO checks continue about every 2 seconds; Gemini independently reviews frames about every 20 seconds, including frames with no YOLO detections. Object identity and ₹ values remain confidence-qualified estimates.';
