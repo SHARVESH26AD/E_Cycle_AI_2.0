@@ -408,7 +408,7 @@ def component_review(image_path, predictions):
         "4) VISIBLE DAMAGE: list only visible cracks, dents, broken parts, corrosion, burn marks, swelling, missing parts or say none clearly visible; "
         "5) CONDITION: visual appearance only; never claim the device works or fails without a functional test; "
         "6) ORIGINAL RETAIL VALUE (INR): give an approximate India retail range only if the exact product/model is confidently identifiable; otherwise say not verifiable from this image; "
-        "7) CURRENT CONDITION VALUE (INR): give only a cautious used-value range if model, age and working condition are actually known; otherwise say not estimable yet and list the missing facts; "
+        "7) CURRENT CONDITION VALUE (INR): give a cautious used-value range only when the exact model, age, working condition AND current market-price evidence are available; otherwise say not verifiable and list the missing facts; never present training-data guesses as current market prices; "
         "8) CONFIDENCE AND NEXT STEP. "
         "Never invent a brand, model, purchase price, current market quote, age, weight, internal damage, working status or material composition. "
         "A photo cannot establish hidden damage or whether an item is functioning. Separate visible facts from estimates. "
