@@ -292,7 +292,18 @@ def chat():
         return jsonify(reply=reply,model=model,provider="gemini")
     except Exception as exc:
         app.logger.warning("All hosted chat AI providers unavailable; serving local guidance: %s",type(exc).__name__)
-        return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="AI service temporarily unavailable; this is built-in guidance, not a generated AI answer.")
+        reply=local_chat_fallback(message,context)
+        target=language if language!="Auto" else next((name for name,pattern in {"தமிழ்":r"[\\u0B80-\\u0BFF]","हिन्दी":r"[\\u0900-\\u097F]","తెలుగు":r"[\\u0C00-\\u0C7F]","ಕನ್ನಡ":r"[\\u0C80-\\u0CFF]","മലയാളം":r"[\\u0D00-\\u0D7F]","বাংলা":r"[\\u0980-\\u09FF]"}.items() if re.search(pattern,message)), "English")
+        codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
+        if target in codes:
+            try:
+                import requests
+                tr=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":codes[target],"dt":"t","q":reply[:4500]},timeout=(4,8))
+                tr.raise_for_status()
+                translated="".join(part[0] for part in tr.json()[0] if part and part[0])
+                if translated.strip(): reply=translated
+            except Exception as translate_exc: app.logger.warning("Local guidance translation failed: %s",type(translate_exc).__name__)
+        return jsonify(reply=reply,model="local-guidance",provider="local-fallback",notice="AI provider temporarily unavailable; this is built-in guidance, not a generated general-purpose AI answer.")
 
 
 _TRACKERS={}
