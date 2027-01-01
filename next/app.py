@@ -137,7 +137,7 @@ def gemini_generate(contents, system_instruction, max_output_tokens=1100):
         raise RuntimeError("Gemini API key is not configured.")
     import requests
     primary=os.getenv("GEMINI_MODEL","gemini-3.8-flash").strip()
-    models=list(dict.fromkeys([primary]+[x.strip() for x in os.getenv("GEMINI_FALLBACK_MODELS","gemini-2.5-flash,gemini-2.0-flash").split(",") if x.strip()]))
+    models=list(dict.fromkeys([primary]+[x.strip() for x in os.getenv("GEMINI_FALLBACK_MODELS","gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.8-flash").split(",") if x.strip()]))
     body={"system_instruction":{"parts":[{"text":system_instruction}]},
           "contents":contents,"generationConfig":{"temperature":0.45,"maxOutputTokens":max_output_tokens}}
     last_error="temporarily unavailable"
@@ -188,7 +188,7 @@ def local_chat_fallback(message, camera_context=""):
     """Small deterministic e-waste helper used only when the hosted LLM quota is unavailable."""
     q=(message or "").lower()
     if re.search(r"\b(hi|hello|hey|good morning|good evening)\b",q):
-        return "Hello! I am E BOT. I can help with e-waste identification, safe handling, reuse and recycling guidance. Live AI conversation may be limited while the Gemini service quota is unavailable."
+        return "Hello! I am E BOT. I can help with e-waste identification, safe handling, reuse and recycling guidance. Live AI conversation may be temporarily limited; please try again shortly."
     if any(x in q for x in ("what can you do","your features","help me","what do you do")):
         return ("I can help identify visible e-waste candidates through the camera, track detected objects, show indicative INR replacement/resale/scrap ranges, explain safe recycling routes and answer e-waste questions. "
                 "When the external AI quota is unavailable, camera detections and category estimates can continue, but open-ended answers and image-specific damage inspection may be limited.")
@@ -203,7 +203,7 @@ def local_chat_fallback(message, camera_context=""):
                 "Visible cracks or burns can be flagged, but a camera cannot verify hidden faults or electrical safety.")
     if camera_context and any(x in q for x in ("value","price","worth","detected","object","item","camera")):
         return ("Latest camera context (model predictions, not confirmed identity): "+str(camera_context)[:1800]+"\nTreat all rupee values as broad category estimates, not live quotes. Exact model, weight, condition and buyer rates must be checked.")
-    return ("My hosted conversational AI is temporarily unavailable because its provider quota is exhausted. I can still provide the built-in e-waste safety and recycling guidance, and the camera can continue using YOLO detections with clearly labelled category estimates. "
+    return ("The AI service is temporarily busy. I can still provide built-in e-waste safety and recycling guidance, and the camera can continue using YOLO detections with clearly labelled category estimates. "
             "I cannot honestly provide a full research-backed or general-purpose AI answer until an AI provider is available again.")
 
 @app.post("/api/chat")
@@ -243,10 +243,10 @@ def chat():
         return jsonify(reply=reply,model=model,provider="gemini")
     except RuntimeError as exc:
         app.logger.warning("Gemini chat unavailable; serving local guidance: %s",type(exc).__name__)
-        return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="Hosted AI quota unavailable; this is deterministic guidance, not a generated AI answer.")
+        return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="AI service temporarily unavailable; this is built-in guidance, not a generated AI answer.")
     except Exception as exc:
         app.logger.exception("Gemini chat failed")
-        return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="Hosted AI unavailable; this is deterministic guidance, not a generated AI answer.")
+        return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="AI service temporarily unavailable; this is built-in guidance, not a generated AI answer.")
 
 
 _TRACKERS={}
