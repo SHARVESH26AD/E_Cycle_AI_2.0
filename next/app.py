@@ -103,7 +103,7 @@ def chat():
     messages.append({"role":"user","content":user_content})
     import requests
     try:
-        r=requests.post("https://api.groq.com/openai/v1/chat/completions",headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},json={"model":model,"messages":messages,"temperature":0.55,"max_tokens":1000},timeout=35)
+        r=requests.post("https://api.groq.com/openai/v1/chat/completions",headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},json={"model":model,"messages":messages,"temperature":0.55,"max_tokens":1000},timeout=25)
         if r.status_code>=400: return jsonify(error="AI provider error. Check the configured model and API account."),502
         reply=r.json()["choices"][0]["message"]["content"].strip()
         return jsonify(reply=reply,model=model)
