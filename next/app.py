@@ -178,7 +178,8 @@ def save_scan(provider,predictions,quality_warnings,notice):
     db().execute("INSERT INTO scans(user_id,provider,predictions,quality_warnings,notice) VALUES(?,?,?,?,?)",
         (session["uid"],provider,json.dumps(predictions),json.dumps(quality_warnings),notice))
     db().commit()
-\n@app.post("/api/analyze")
+
+@app.post("/api/analyze")
 @login_required
 def analyze():
     if "image" not in request.files: return jsonify(error="Choose an image or capture a frame."),400
@@ -245,4 +246,5 @@ def analytics_api():
             counts[name]=counts.get(name,0)+1
             total+=1
     return jsonify(scans=len(rows),detections=total,classes=[{"name":k,"count":v} for k,v in sorted(counts.items(),key=lambda x:-x[1])],last_scan=db().execute("SELECT created_at FROM scans WHERE user_id=? ORDER BY id DESC LIMIT 1",(session["uid"],)).fetchone()["created_at"] if rows else None)
-\nif __name__=="__main__": app.run(host="0.0.0.0",port=int(os.getenv("PORT",5000)))
+
+if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.getenv("PORT",5000)))
