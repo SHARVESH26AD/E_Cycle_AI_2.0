@@ -1,4 +1,33 @@
-const $=id=>document.getElementById(id);let selectedFile=null,cameraStream=null,mediaRecorder=null,recordedChunks=[],speakReplies=true,scanItems=[],chatImage=null,chatHistory=[];
+const $=id=>document.getElementById(id);
+/* Robot companion: visible facial reactions, mouth movement and expressive gestures. */
+const robot=$('robotCompanion'),voiceStatus=$('voiceStatus');
+let robotGestureTimer=null;
+function robotState(state){if(!robot)return;robot.classList.remove('is-speaking','is-listening','is-thinking','gesture-wave','gesture-explain','gesture-point');robot.classList.add(state);}
+function speakRobot(message){
+ if(!('speechSynthesis'in window)||!message)return;
+ window.speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(message);
+ const locale=$('languageSelect')?.value||'en-IN';
+ utterance.lang=locale;
+ const voices=window.speechSynthesis.getVoices();
+ const base=locale.split('-')[0].toLowerCase();
+ const voice=voices.find(v=>v.lang.toLowerCase()===locale.toLowerCase())||voices.find(v=>v.lang.toLowerCase().startsWith(base));
+ if(voice)utterance.voice=voice;
+ utterance.rate=0.96;utterance.pitch=1.04;
+ utterance.onstart=()=>{robotState('is-speaking');if(voiceStatus)voiceStatus.textContent='🔊 E-Cycle AI is speaking…';};
+ utterance.onend=()=>{robotState('');if(voiceStatus)voiceStatus.textContent='Ready for your next message.';};
+ utterance.onerror=()=>{robotState('');if(voiceStatus)voiceStatus.textContent='Speech playback unavailable in this browser.';};
+ window.speechSynthesis.speak(utterance);
+}
+if(robot){
+ robot.addEventListener('pointermove',e=>{const r=robot.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5;const y=(e.clientY-r.top)/r.height-.5;robot.style.setProperty('--look-x',Math.max(-5,Math.min(5,x*10))+'px');robot.style.setProperty('--look-y',Math.max(-3,Math.min(3,y*6))+'px');});
+ robot.addEventListener('pointerleave',()=>{robot.style.setProperty('--look-x','0px');robot.style.setProperty('--look-y','0px');});
+ const gestures=['gesture-explain','gesture-wave','gesture-point'];
+ let gi=0;
+ setInterval(()=>{if(robot.classList.contains('is-speaking')||robot.classList.contains('is-listening'))return;robot.classList.remove(...gestures);robot.classList.add(gestures[gi++%gestures.length]);},5200);
+}
+if('speechSynthesis'in window){window.speechSynthesis.onvoiceschanged=()=>window.speechSynthesis.getVoices();}
+let selectedFile=null,cameraStream=null,mediaRecorder=null,recordedChunks=[],speakReplies=true,scanItems=[],chatImage=null,chatHistory=[];
 const fileInput=$('fileInput'),videoInput=$('videoInput'),scanBtn=$('scanBtn'),fileName=$('fileName'),preview=$('imagePreview'),video=$('cameraPreview');
 const chatImageInput=$('chatImageInput'),chatImagePreview=$('chatImagePreview'),chatImageThumb=$('chatImageThumb'),chatImageName=$('chatImageName');
 if(chatImageInput){chatImageInput.addEventListener('change',()=>{chatImage=chatImageInput.files[0]||null;if(chatImage){chatImageThumb.src=URL.createObjectURL(chatImage);chatImageName.textContent=chatImage.name;chatImagePreview.hidden=false;}else{chatImagePreview.hidden=true;}});}
@@ -19,8 +48,8 @@ function renderHistory(){const rows=scanItems.map(x=>'<div class="history-row"><
 loadHistory();
 document.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b===btn));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+btn.dataset.view));if(btn.dataset.view==='history'||btn.dataset.view==='analytics')loadHistory()}));
 const chatForm=$('chatForm'),chatInput=$('chatInput'),chatMessages=$('chatMessages');
-function addMessage(message,who,imageUrl){const el=document.createElement('div');el.className='message '+(who==='bot'?'bot-message':'user-message');const name=document.createElement('b');name.textContent=who==='bot'?'E-Cycle AI':'You';const p=document.createElement('p');p.textContent=message;el.append(name,p);if(imageUrl){const img=document.createElement('img');img.src=imageUrl;img.alt='Attached image';img.className='chat-attachment-preview';el.append(img);}chatMessages.append(el);chatMessages.scrollTop=chatMessages.scrollHeight;if(who==='bot'&&speakReplies&&'speechSynthesis'in window){speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(message);utterance.lang=$('languageSelect')?.value||'en-IN';speechSynthesis.speak(utterance)}}
+function addMessage(message,who,imageUrl){const el=document.createElement('div');el.className='message '+(who==='bot'?'bot-message':'user-message');const name=document.createElement('b');name.textContent=who==='bot'?'E-Cycle AI':'You';const p=document.createElement('p');p.textContent=message;el.append(name,p);if(imageUrl){const img=document.createElement('img');img.src=imageUrl;img.alt='Attached image';img.className='chat-attachment-preview';el.append(img);}chatMessages.append(el);chatMessages.scrollTop=chatMessages.scrollHeight;if(who==='bot'&&speakReplies&&'speechSynthesis'in window){speakRobot(message)}}
 chatForm.addEventListener('submit',async e=>{e.preventDefault();const message=chatInput.value.trim();if(!message&&!chatImage)return;const imageUrl=chatImage?URL.createObjectURL(chatImage):null;addMessage(message||'Please look at this image.', 'user', imageUrl);chatHistory.push({role:'user',content:message||'Please look at this image.'});chatInput.value='';const send=chatForm.querySelector('.send-btn');send.disabled=true;send.textContent='…';$('voiceStatus').textContent='E-Cycle AI is thinking…';try{const fd=new FormData();fd.append('message',message);fd.append('language',$('languageSelect')?.selectedOptions[0]?.textContent||'Auto');fd.append('history',JSON.stringify(chatHistory.slice(-8,-1)));if(chatImage)fd.append('image',chatImage);const r=await fetch('/api/chat',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw Error(d.error||'The assistant could not reply.');addMessage(d.reply,'bot');chatHistory.push({role:'assistant',content:d.reply});chatHistory=chatHistory.slice(-10);if(imageUrl)URL.revokeObjectURL(imageUrl);chatImage=null;if(chatImageInput)chatImageInput.value='';if(chatImagePreview)chatImagePreview.hidden=true;}catch(err){addMessage(err.message,'bot');}finally{send.disabled=false;send.textContent='➤';$('voiceStatus').textContent='Ready for your next message.';}});
-$('voiceBtn').addEventListener('click',()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('voiceStatus').textContent='Speech recognition is not supported in this browser. Try Chrome.';return}const rec=new SR();rec.lang=$('languageSelect').value;rec.interimResults=false;rec.onstart=()=>{$('voiceStatus').textContent='🔴 Listening… speak now';$('voiceBtn').classList.add('is-listening');};rec.onresult=e=>{chatInput.value=e.results[0][0].transcript;chatForm.requestSubmit()};rec.onerror=()=>{$('voiceStatus').textContent='Voice input could not start. Check microphone permission.';$('voiceBtn').classList.remove('is-listening');};rec.onend=()=>{$('voiceStatus').textContent='Voice input ready.';$('voiceBtn').classList.remove('is-listening');};rec.start()});
+$('voiceBtn').addEventListener('click',()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('voiceStatus').textContent='Speech recognition is not supported in this browser. Try Chrome.';return}const rec=new SR();rec.lang=$('languageSelect').value;rec.interimResults=false;rec.onstart=()=>{$('voiceStatus').textContent='🔴 Listening… speak now';$('voiceBtn').classList.add('is-listening');robotState('is-listening');};rec.onresult=e=>{chatInput.value=e.results[0][0].transcript;chatForm.requestSubmit()};rec.onerror=()=>{$('voiceStatus').textContent='Voice input could not start. Check microphone permission.';$('voiceBtn').classList.remove('is-listening');robotState('');};rec.onend=()=>{$('voiceStatus').textContent='Voice input ready.';$('voiceBtn').classList.remove('is-listening');if(!window.speechSynthesis?.speaking)robotState('');};rec.start()});
 $('speakToggle').addEventListener('click',()=>{speakReplies=!speakReplies;$('speakToggle').textContent='🔊 Read replies: '+(speakReplies?'ON':'OFF');$('speechSetting').checked=speakReplies});$('speechSetting').addEventListener('change',e=>{speakReplies=e.target.checked;$('speakToggle').textContent='🔊 Read replies: '+(speakReplies?'ON':'OFF')});
 fetch('/api/health').then(r=>r.json()).then(d=>$('modelStatus').textContent=d.model_configured?'Model file detected':'Model not installed').catch(()=>$('modelStatus').textContent='Status unavailable');
