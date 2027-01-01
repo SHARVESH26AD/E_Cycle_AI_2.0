@@ -8,7 +8,25 @@
 <section class="view active" id="view-home">
 <div class="welcome"><div><p class="eyebrow">CIRCULAR INTELLIGENCE PLATFORM</p><h1>Give e-waste a <em>smarter next life.</em></h1><p class="lead">Scan electronic components, understand what is visible, and discover safer recycling routes.</p></div><div class="welcome-stat"><span>♻</span><b>REDUCE · REUSE · RECYCLE</b><small>Every component deserves a second look.</small></div></div>
 <div class="dashboard">
-<aside class="assistant-card"><div class="bot-scene"><div class="bot-aura"></div><div class="robot"><div class="robot-antenna"></div><div class="robot-head"><span class="eye"></span><span class="eye"></span></div><div class="robot-body"><span>♻</span></div></div></div><div class="hello"><b>Hello {{ username }}! 👋</b><p>I'm E-Cycle AI. Let's make the planet greener, one component at a time. 🌱</p></div><div class="eco-card"><span>🌍</span><div><b>Together for a cleaner planet</b><small>Reduce · Recycle · Reuse</small></div></div><div class="assistant-capabilities"><span>✓ Scan assistance</span><span>✓ Recycling guidance</span><span>✓ Voice conversation</span></div></aside>
+<aside class="assistant-card"><div class="bot-scene" id="botScene" aria-label="Animated E-Cycle AI robot companion">
+<div class="bot-aura"></div>
+<div class="robot" id="robotCompanion" role="img" aria-label="E-Cycle AI animated robot">
+<div class="robot-antenna"><i></i></div>
+<div class="robot-head">
+<div class="robot-ear left"></div><div class="robot-ear right"></div>
+<div class="robot-face">
+<div class="robot-brows"><i></i><i></i></div>
+<div class="robot-eyes"><span class="robot-eye"><i></i></span><span class="robot-eye"><i></i></span></div>
+<div class="robot-cheeks"><i></i><i></i></div>
+<div class="robot-mouth" id="robotMouth"><i></i></div>
+</div>
+</div>
+<div class="robot-neck"></div>
+<div class="robot-torso"><div class="robot-chest-core">♻</div><div class="robot-chest-line"></div>
+<div class="robot-arm robot-arm-left"><div class="robot-upper-arm"></div><div class="robot-forearm"></div><div class="robot-hand"><i></i><i></i><i></i><i></i><i class="thumb"></i></div></div>
+<div class="robot-arm robot-arm-right"><div class="robot-upper-arm"></div><div class="robot-forearm"></div><div class="robot-hand"><i></i><i></i><i></i><i></i><i class="thumb"></i></div></div>
+</div>
+</div></div><div class="hello"><b>Hello {{ username }}! 👋</b><p>I'm E-Cycle AI. Let's make the planet greener, one component at a time. 🌱</p></div><div class="eco-card"><span>🌍</span><div><b>Together for a cleaner planet</b><small>Reduce · Recycle · Reuse</small></div></div><div class="assistant-capabilities"><span>✓ Scan assistance</span><span>✓ Recycling guidance</span><span>✓ Voice conversation</span></div></aside>
 <section class="scanner-card panel"><div class="section-head"><div><p class="eyebrow">01 / LIVE SCANNER</p><h2>Inspect your e-waste</h2></div><span class="live-badge"><i></i> READY</span></div><div class="camera-stage" id="cameraStage"><video id="cameraPreview" autoplay muted playsinline hidden></video><img id="imagePreview" alt="Selected e-waste preview" hidden><div class="scan-frame" id="scanFrame"><span></span><span></span><span></span><span></span></div><div class="stage-placeholder" id="stagePlaceholder"><div class="camera-symbol">⌁</div><b>Your scan area</b><small>Start camera or upload one clear item</small></div><div class="scan-line" id="scanLine" hidden></div><div class="stage-status" id="stageStatus">CAMERA STANDBY</div></div>
 <div class="tool-row"><button class="tool-btn" id="startCamera">▣<b>Live camera</b></button><button class="tool-btn" id="captureBtn">◎<b>Capture photo</b></button><label class="tool-btn">▧<b>Upload image</b><input id="fileInput" type="file" accept="image/*" hidden></label><label class="tool-btn">▶<b>Upload video</b><input id="videoInput" type="file" accept="video/*" hidden></label><button class="tool-btn" id="recordBtn">●<b>Record clip</b></button></div>
 <div class="selected-file" id="fileName">No item selected yet</div><div class="scan-actions"><button class="btn-secondary" id="stopCamera">Stop camera</button><button class="btn-primary" id="scanBtn" disabled>Analyse item <span>→</span></button></div><p class="small-note">For best results, use good lighting and show one item clearly. AI identification requires a trained model.</p></section>
