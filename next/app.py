@@ -173,9 +173,13 @@ def roboflow_infer(image_path):
     key=(os.getenv("ROBOFLOW_API_KEY") or "").strip()
     if not key: raise RuntimeError("ROBOFLOW_API_KEY is not configured on Render.")
     if _ROBOFLOW_CLIENT is None:
-        from inference_sdk import InferenceHTTPClient, InferenceConfiguration
-        _ROBOFLOW_CLIENT=InferenceHTTPClient(api_url="https://serverless.roboflow.com",api_key=key).configure(
-            InferenceConfiguration(api_key_transport="header"))
+        # inference-sdk 1.2.6 does not support api_key_transport on
+        # InferenceConfiguration; use its supported client authentication.
+        from inference_sdk import InferenceHTTPClient
+        _ROBOFLOW_CLIENT=InferenceHTTPClient(
+            api_url="https://serverless.roboflow.com",
+            api_key=key
+        )
     return _ROBOFLOW_CLIENT.infer(image_path,model_id=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43"))
 
 def roboflow_predictions(raw):
@@ -229,7 +233,7 @@ def track():
 
 def component_review(image_path, predictions):
     """OpenAI vision review; observations only, never a recycler quote."""
-    key=os.getenv("OPENAI_API_KEY")
+    key=(os.getenv("OPENAI_API_KEY") or "").strip()
     if not key: return None
     try:
         import requests
