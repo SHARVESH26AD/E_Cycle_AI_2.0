@@ -10,3 +10,29 @@
 .camera-stage.scanning:after{content:'';position:absolute;left:0;right:0;top:0;height:3px;z-index:6;background:linear-gradient(90deg,transparent,#5df4ef,transparent);box-shadow:0 0 22px #50e8ed;animation:scanSweep 1.55s ease-in-out infinite}@keyframes scanSweep{0%{top:5%}100%{top:94%}}
 .robot-companion.gesture-wave .arm-right{animation:wave .6s ease-in-out infinite alternate}.robot-companion.gesture-thumb .arm-right{animation:thumbGesture .6s ease-in-out forwards}.robot-companion.gesture-thumb .arm-right i:before{content:'';position:absolute;top:-10px;left:5px;width:8px;height:17px;border-radius:6px;background:#a8d9eb;border:1px solid #d6f7ff}.robot-companion.gesture-point .arm-right{animation:pointGesture .6s ease-in-out forwards}.robot-companion.gesture-point .arm-right i:before{content:'';position:absolute;top:-14px;left:9px;width:6px;height:20px;border-radius:6px;background:#b8e8f5}.robot-companion.gesture-nod .robot-head{animation:robotNod .45s ease-in-out 3}.robot-companion.gesture-shake .robot-head{animation:robotShake .35s ease-in-out 4}@keyframes robotNod{0%,100%{transform:rotate(0)}50%{transform:translateY(5px) rotate(-3deg)}}@keyframes robotShake{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
 @keyframes thumbGesture{to{transform:rotate(-55deg)}}@keyframes pointGesture{to{transform:rotate(-70deg)}}
+/* Mobile chat layout hardening and calmer companion motion */
+@media(max-width:760px){
+ .chat-layout,.chat-panel,.chat-top,.messages,.composer{min-width:0;width:100%;box-sizing:border-box}
+ .chat-top{flex-wrap:wrap;gap:10px;padding:13px}
+ .chat-top>div:nth-child(2){min-width:0;flex:1}
+ .chat-tools{width:100%;margin-left:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px}
+ .chat-tools select{width:100%;min-width:0;max-width:100%;font-size:12px}
+ .chat-tools .icon-btn{min-width:42px;padding:7px 9px}
+ .messages{padding:13px 11px;overflow-x:hidden;overflow-wrap:anywhere}
+ .message{box-sizing:border-box;width:fit-content;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;line-height:1.55;padding:12px 13px;font-size:15px}
+ .message.user{margin-left:auto;margin-right:0}
+ .message.assistant,.message.error{margin-right:auto}
+ .composer{gap:5px;padding:9px 8px}
+ .composer textarea{min-width:0;width:100%;max-width:100%;font-size:16px;line-height:1.4}
+ .composer .attach-btn,.composer .voice-btn,.composer .send-btn{flex:0 0 42px;min-width:42px;width:42px;height:44px;padding:5px}
+ .composer-foot{padding:0 10px 12px;line-height:1.4}
+ .robot-companion{zoom:1;right:4px;bottom:2px;transform:scale(.68);transform-origin:bottom right;animation:none}
+ .robot-companion:hover{transform:scale(.68)}
+ .robot-companion .robot-head{animation:none}
+ .robot-companion.speaking .robot-head{animation:none}
+ .robot-companion .robot-speech{right:110px;width:min(180px,48vw);font-size:12px}
+}
+@keyframes robotFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes headMove{0%,80%,100%{transform:rotate(0)}85%{transform:rotate(1deg)}92%{transform:rotate(-1deg)}}
+@keyframes armIdle{50%{transform:rotate(8deg)}}
+@keyframes headTalk{to{transform:translateY(-1px) rotate(1deg)}}
