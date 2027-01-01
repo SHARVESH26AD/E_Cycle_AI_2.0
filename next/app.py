@@ -390,29 +390,66 @@ def track():
         except OSError: pass
 
 def component_review(image_path, predictions):
-    """OpenAI vision review; observations only, never a recycler quote."""
+    """Evidence-led vision review for object identity, visible damage and cautious value reporting."""
     key=(os.getenv("OPENAI_API_KEY") or "").strip()
     if not key: return None
     try:
         import requests
         with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
-        prompt=("Inspect this e-waste image for visibly identifiable components. Return concise plain text with: (1) each component actually visible, (2) its likely function, (3) material only if visually supportable and label uncertain guesses, (4) safe recovery route. Model detections: "+json.dumps(predictions)[:1800]+". Do not invent hidden components, exact composition, weight, purity, condition, prices, or recycler offers. If unclear, say so. End with: Recovery value cannot be calculated from an image; measured weight, verified material grade and a current buyer quote are required.")
+        prompt=("Review this camera image as an independent visual verifier, not as a blind follower of the detector. "
+        "First identify the whole visible object. Explicitly distinguish e-waste, an electronic product that may or may not be discarded, "
+        "a non-electronic everyday object, a person, and an uncertain object. If the detector says refrigerator but the image looks like a wardrobe, "
+        "do NOT repeat the detector label: say the model label conflicts with the image and mark the object uncertain. "
+        "Use these detector candidates only as clues: "+json.dumps(predictions)[:1800]+". "
+        "Return clearly labelled sections: "
+        "1) OBJECT IDENTIFICATION: best-supported everyday name and category (e-waste / electronic product / non-electronic / person / uncertain); "
+        "2) BRAND AND MODEL: only if visibly readable, otherwise unknown; "
+        "3) VISIBLE COMPONENTS: only components actually visible; "
+        "4) VISIBLE DAMAGE: list only visible cracks, dents, broken parts, corrosion, burn marks, swelling, missing parts or say none clearly visible; "
+        "5) CONDITION: visual appearance only; never claim the device works or fails without a functional test; "
+        "6) ORIGINAL RETAIL VALUE (INR): give an approximate India retail range only if the exact product/model is confidently identifiable; otherwise say not verifiable from this image; "
+        "7) CURRENT CONDITION VALUE (INR): give only a cautious used-value range if model, age and working condition are actually known; otherwise say not estimable yet and list the missing facts; "
+        "8) CONFIDENCE AND NEXT STEP. "
+        "Never invent a brand, model, purchase price, current market quote, age, weight, internal damage, working status or material composition. "
+        "A photo cannot establish hidden damage or whether an item is functioning. Separate visible facts from estimates. "
+        "If the object is a wardrobe, mouse, person or other non-e-waste item, identify it as such when supported and explicitly say it is not confirmed e-waste. "
+        "Do not force every object into an e-waste class.")
         r=requests.post("https://api.openai.com/v1/responses",
             headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
             json={"model":os.getenv("OPENAI_VISION_MODEL","gpt-6.1-terra"),
-                  "instructions":"Be evidence-based. Describe only visible details and clearly label uncertainty.",
+                  "instructions":"Be a strict visual auditor. Accuracy and abstention are more important than filling every field. Never fabricate prices or damage.",
                   "input":[{"role":"user","content":[{"type":"input_text","text":prompt},
                     {"type":"input_image","image_url":"data:image/jpeg;base64,"+encoded}]}],
-                  "max_output_tokens":700},timeout=35)
+                  "max_output_tokens":900},timeout=35)
         if r.status_code>=400:
             try: code=r.json().get("error",{}).get("code","unknown")
             except Exception: code="unknown"
-            app.logger.warning("OpenAI component review failed: status=%s code=%s",r.status_code,code)
+            app.logger.warning("OpenAI live visual review failed: status=%s code=%s",r.status_code,code)
             return None
         return response_output_text(r.json()) or None
     except Exception:
-        app.logger.exception("OpenAI component review failed")
+        app.logger.exception("OpenAI live visual review failed")
         return None
+
+@app.post("/api/live-review")
+@login_required
+def live_review():
+    if "image" not in request.files: return jsonify(error="No live frame received."),400
+    try:
+        predictions=json.loads(request.form.get("predictions","[]"))
+        if not isinstance(predictions,list): predictions=[]
+    except Exception:
+        predictions=[]
+    with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f:
+        request.files["image"].save(f.name); path=f.name
+    try:
+        review=component_review(path,predictions[:20])
+        if not review:
+            return jsonify(error="AI visual review is unavailable. Check OpenAI API credits, limits and model access."),503
+        return jsonify(review=review,review_type="vision-assisted; values are estimates only")
+    finally:
+        try: os.unlink(path)
+        except OSError: pass
 
 def save_scan(provider,predictions,quality_warnings,notice):
     if not session.get("uid"): return
