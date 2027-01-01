@@ -149,14 +149,17 @@ def chat():
 
 _TRACKER_PREVIOUS=[]
 _TRACKER_NEXT_ID=1
+_ROBOFLOW_CLIENT=None
 
 def roboflow_infer(image_path):
+    global _ROBOFLOW_CLIENT
     key=os.getenv("ROBOFLOW_API_KEY")
     if not key: raise RuntimeError("ROBOFLOW_API_KEY is not configured on Render.")
-    from inference_sdk import InferenceHTTPClient, InferenceConfiguration
-    client=InferenceHTTPClient(api_url="https://serverless.roboflow.com",api_key=key).configure(
-        InferenceConfiguration(api_key_transport="header"))
-    return client.infer(image_path,model_id=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43"))
+    if _ROBOFLOW_CLIENT is None:
+        from inference_sdk import InferenceHTTPClient, InferenceConfiguration
+        _ROBOFLOW_CLIENT=InferenceHTTPClient(api_url="https://serverless.roboflow.com",api_key=key).configure(
+            InferenceConfiguration(api_key_transport="header"))
+    return _ROBOFLOW_CLIENT.infer(image_path,model_id=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43"))
 
 def roboflow_predictions(raw):
     items=[]
