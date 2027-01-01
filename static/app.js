@@ -1,6 +1,8 @@
 const $=id=>document.getElementById(id);
 /* Robot companion: visible facial reactions, mouth movement and expressive gestures. */
 const robot=$('robotCompanion'),voiceStatus=$('voiceStatus');
+const robotScene=$('botScene');
+if(robotScene)document.body.appendChild(robotScene);
 let robotGestureTimer=null;
 function robotState(state){if(!robot)return;robot.classList.remove('is-speaking','is-listening','is-thinking','gesture-wave','gesture-explain','gesture-point');if(state)robot.classList.add(state);}
 function speakRobot(message){
