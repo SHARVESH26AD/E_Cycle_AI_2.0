@@ -15,7 +15,7 @@
  .chat-layout,.chat-panel,.chat-top,.messages,.composer{min-width:0;width:100%;box-sizing:border-box}
  .chat-top{flex-wrap:wrap;gap:10px;padding:13px}
  .chat-top>div:nth-child(2){min-width:0;flex:1}
- .chat-tools{width:100%;margin-left:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px}
+ .chat-tools{width:100%;margin-left:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:7px}
  .chat-tools select{width:100%;min-width:0;max-width:100%;font-size:12px}
  .chat-tools .icon-btn{min-width:42px;padding:7px 9px}
  .messages{padding:13px 11px;overflow-x:hidden;overflow-wrap:anywhere}
@@ -66,3 +66,5 @@
 input:focus,textarea:focus,select:focus{outline:none;border-color:#4fe4ee!important;box-shadow:0 0 0 3px #4fe4ee20,0 8px 18px #0003;transform:translateZ(4px)}
 .result-list tr{transition:transform .2s ease,background .2s ease;transform-style:preserve-3d}.result-list tr:hover{transform:perspective(700px) rotateX(1.5deg) translateZ(5px);background:#142a40}
 .component-insights{transform-style:preserve-3d;transition:transform .25s ease,border-color .25s}.component-insights:hover{transform:perspective(900px) rotateX(.7deg) translateZ(5px);border-color:#4c7d99}
+
+#speechLanguage,#defaultSpeechLanguage{max-width:100%;min-width:0;background:#0b1629;color:#edf5ff;border:1px solid #304562;border-radius:9px;padding:9px 10px;font-size:12px}
