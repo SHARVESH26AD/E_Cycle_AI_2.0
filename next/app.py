@@ -124,29 +124,58 @@ def response_output_text(payload):
     return "\n".join(parts).strip()
 
 def gemini_generate(contents, system_instruction, max_output_tokens=1100):
-    """Gemini Developer API adapter; uses a free-tier key and never calls OpenAI."""
+    """Resilient Gemini adapter. Uses only configured Google API access; never calls OpenAI."""
     key=(os.getenv("GEMINI_API_KEY") or "").strip()
-    if not key: raise RuntimeError("GEMINI_API_KEY is not configured. Add a free-tier key from Google AI Studio in Render.")
+    if not key:
+        raise RuntimeError("Gemini API key is not configured.")
     import requests
-    model=os.getenv("GEMINI_MODEL","gemini-3.8-flash").strip()
-    url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent"
-    response=requests.post(url,headers={"x-goog-api-key":key,"Content-Type":"application/json"},
-        json={"system_instruction":{"parts":[{"text":system_instruction}]},
-              "contents":contents,"generationConfig":{"temperature":0.45,"maxOutputTokens":max_output_tokens}},
-        timeout=50)
-    if response.status_code>=400:
-        try: detail=response.json().get("error",{}).get("message","")
-        except Exception: detail=""
-        app.logger.warning("Gemini API failed: status=%s detail=%s",response.status_code,str(detail)[:240])
-        if response.status_code==429: raise RuntimeError("Gemini free-tier quota is temporarily exhausted. Wait for its quota reset and try again.")
-        if response.status_code in (401,403): raise RuntimeError("Gemini rejected this key or this project is not eligible for free-tier API access. Check Google AI Studio.")
-        if response.status_code==404: raise RuntimeError("The configured Gemini model is unavailable. Check GEMINI_MODEL in Render.")
-        raise RuntimeError("Gemini request failed (HTTP %s). %s"%(response.status_code,str(detail)[:180]))
-    payload=response.json()
-    parts=payload.get("candidates",[{}])[0].get("content",{}).get("parts",[])
-    answer="\n".join(p.get("text","") for p in parts if isinstance(p,dict) and p.get("text")).strip()
-    if not answer: raise RuntimeError("Gemini returned no text. Please retry.")
-    return answer,model
+    primary=os.getenv("GEMINI_MODEL","gemini-3.8-flash").strip()
+    models=list(dict.fromkeys([primary]+[x.strip() for x in os.getenv("GEMINI_FALLBACK_MODELS","gemini-2.5-flash,gemini-2.0-flash").split(",") if x.strip()]))
+    body={"system_instruction":{"parts":[{"text":system_instruction}]},
+          "contents":contents,"generationConfig":{"temperature":0.45,"maxOutputTokens":max_output_tokens}}
+    last_error="temporarily unavailable"
+    for model in models:
+        url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent"
+        for attempt in range(3):
+            try:
+                response=requests.post(url,headers={"x-goog-api-key":key,"Content-Type":"application/json"},json=body,timeout=(12,38))
+            except requests.RequestException as exc:
+                last_error=type(exc).__name__
+                if attempt<2:
+                    time.sleep(0.8*(attempt+1))
+                    continue
+                break
+            if response.status_code in (429,500,502,503,504):
+                last_error="HTTP "+str(response.status_code)
+                app.logger.warning("Gemini temporary failure: model=%s status=%s attempt=%s",model,response.status_code,attempt+1)
+                if attempt<2:
+                    time.sleep(0.8*(attempt+1))
+                    continue
+                break
+            if response.status_code>=400:
+                try: detail=response.json().get("error",{}).get("message","")
+                except (ValueError,AttributeError): detail=response.text[:160]
+                app.logger.warning("Gemini API failed: model=%s status=%s detail=%s",model,response.status_code,str(detail)[:180])
+                if response.status_code in (401,403):
+                    raise RuntimeError("Gemini rejected the API key or project access.")
+                if response.status_code==404:
+                    last_error="model "+model+" is unavailable"
+                    break
+                raise RuntimeError("Gemini request failed (HTTP %s)." % response.status_code)
+            try:
+                payload=response.json()
+            except ValueError:
+                last_error="invalid JSON response"
+                app.logger.warning("Gemini returned invalid JSON: model=%s",model)
+                break
+            parts=(payload.get("candidates") or [{}])[0].get("content",{}).get("parts",[])
+            answer="\\n".join(item.get("text","") for item in parts if isinstance(item,dict) and item.get("text")).strip()
+            if answer:
+                if model!=primary: app.logger.info("Gemini fallback model succeeded: %s",model)
+                return answer,model
+            last_error="empty or blocked model response"
+            break
+    raise RuntimeError("AI is temporarily busy. Automatic retries and backup models were tried; please retry shortly. ("+last_error+")")
 
 @app.post("/api/chat")
 @login_required
