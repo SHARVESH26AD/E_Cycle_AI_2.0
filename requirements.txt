@@ -1,7 +1,6 @@
 Flask>=3.0,<4.0
 Werkzeug>=3.0,<4.0
 gunicorn>=22.0,<24.0
-ultralytics>=8.3,<9.0
 opencv-python-headless>=4.10,<5.0
 inference-sdk>=1.10.1,<2.0
 openai>=2.0.0
