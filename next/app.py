@@ -78,15 +78,15 @@ def speak_audio():
     if not text: return jsonify(error="No speech text."),400
     voices={"English":"en-IN-NeerjaNeural","தமிழ்":"ta-IN-PallaviNeural","हिन्दी":"hi-IN-SwaraNeural","తెలుగు":"te-IN-ShrutiNeural","ಕನ್ನಡ":"kn-IN-SapnaNeural","മലയാളം":"ml-IN-SobhanaNeural","বাংলা":"bn-IN-TanishaaNeural","मराठी":"mr-IN-AarohiNeural","Español":"es-ES-ElviraNeural","Français":"fr-FR-DeniseNeural","العربية":"ar-SA-ZariyahNeural","中文":"zh-CN-XiaoxiaoNeural","日本語":"ja-JP-NanamiNeural"}
     if lang=="Auto":
-        if re.search(r"[\\u0B80-\\u0BFF]",text): lang="தமிழ்"
-        elif re.search(r"[\\u0900-\\u097F]",text): lang="हिन्दी"
-        elif re.search(r"[\\u0C00-\\u0C7F]",text): lang="తెలుగు"
-        elif re.search(r"[\\u0C80-\\u0CFF]",text): lang="ಕನ್ನಡ"
-        elif re.search(r"[\\u0D00-\\u0D7F]",text): lang="മലയാളം"
-        elif re.search(r"[\\u0980-\\u09FF]",text): lang="বাংলা"
-        elif re.search(r"[\\u0600-\\u06FF]",text): lang="العربية"
-        elif re.search(r"[\\u4E00-\\u9FFF]",text): lang="中文"
-        elif re.search(r"[\\u3040-\\u30FF]",text): lang="日本語"
+        if re.search(r"[\u0B80-\u0BFF]",text): lang="தமிழ்"
+        elif re.search(r"[\u0900-\u097F]",text): lang="हिन्दी"
+        elif re.search(r"[\u0C00-\u0C7F]",text): lang="తెలుగు"
+        elif re.search(r"[\u0C80-\u0CFF]",text): lang="ಕನ್ನಡ"
+        elif re.search(r"[\u0D00-\u0D7F]",text): lang="മലയാളം"
+        elif re.search(r"[\u0980-\u09FF]",text): lang="বাংলা"
+        elif re.search(r"[\u0600-\u06FF]",text): lang="العربية"
+        elif re.search(r"[\u4E00-\u9FFF]",text): lang="中文"
+        elif re.search(r"[\u3040-\u30FF]",text): lang="日本語"
         else: lang="English"
     try:
         import asyncio, edge_tts
