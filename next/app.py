@@ -132,9 +132,9 @@ def chat():
             messages.append({"role":item["role"],"content":item["content"][:3000]})
     image_data=data.get("image_data")
     user_content=message
-    model=os.getenv("GROQ_MODEL","llama-3.3-70b-versatile")
+    model=os.getenv("GROQ_MODEL","qwen/qwen3.8-27b")
     if image_data and isinstance(image_data,str) and image_data.startswith("data:image/"):
-        model=os.getenv("GROQ_VISION_MODEL","meta-llama/llama-4-scout-17b-16e-instruct")
+        model=os.getenv("GROQ_VISION_MODEL","qwen/qwen3.8-27b")
         user_content=[{"type":"text","text":message+"\nDescribe only what is visible. Separate observations from uncertain inferences."},{"type":"image_url","image_url":{"url":image_data}}]
     messages.append({"role":"user","content":user_content})
     import requests
