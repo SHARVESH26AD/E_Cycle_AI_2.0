@@ -82,7 +82,7 @@ def speak_audio():
     if not text: return jsonify(error="No speech text."),400
     voices={"English":"en-IN-NeerjaNeural","தமிழ்":"ta-IN-PallaviNeural","हिन्दी":"hi-IN-SwaraNeural","తెలుగు":"te-IN-ShrutiNeural","ಕನ್ನಡ":"kn-IN-SapnaNeural","മലയാളം":"ml-IN-SobhanaNeural","বাংলা":"bn-IN-TanishaaNeural","मराठी":"mr-IN-AarohiNeural","Español":"es-ES-ElviraNeural","Français":"fr-FR-DeniseNeural","العربية":"ar-SA-ZariyahNeural","中文":"zh-CN-XiaoxiaoNeural","日本語":"ja-JP-NanamiNeural"}
     language_names={"தமிழ்":"Tamil","हिन्दी":"Hindi","తెలుగు":"Telugu","ಕನ್ನಡ":"Kannada","മലയാളം":"Malayalam","বাংলা":"Bengali","मराठी":"Marathi","Español":"Spanish","Français":"French","العربية":"Arabic","中文":"Simplified Chinese","日本語":"Japanese","English":"English"}
-    script_patterns={"தமிழ்":r"[\u0B80-\\u0BFF]","हिन्दी":r"[\u0900-\\u097F]","తెలుగు":r"[\u0C00-\\u0C7F]","ಕನ್ನಡ":r"[\u0C80-\\u0CFF]","മലയാളം":r"[\u0D00-\\u0D7F]","বাংলা":r"[\u0980-\\u09FF]","मराठी":r"[\u0900-\\u097F]","العربية":r"[\u0600-\\u06FF]","中文":r"[\u4E00-\\u9FFF]","日本語":r"[\u3040-\\u30FF\\u4E00-\\u9FFF]"}
+    script_patterns={"தமிழ்":r"[\u0B80-\u0BFF]","हिन्दी":r"[\u0900-\u097F]","తెలుగు":r"[\u0C00-\u0C7F]","ಕನ್ನಡ":r"[\u0C80-\u0CFF]","മലയാളം":r"[\u0D00-\u0D7F]","বাংলা":r"[\u0980-\u09FF]","मराठी":r"[\u0900-\u097F]","العربية":r"[\u0600-\u06FF]","中文":r"[\u4E00-\u9FFF]","日本語":r"[\u3040-\u30FF\u4E00-\u9FFF]"}
     if lang=="Auto":
         detected=next((name for name,pattern in script_patterns.items() if re.search(pattern,text)),None)
         lang=detected or "English"
