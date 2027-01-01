@@ -173,6 +173,22 @@ def track():
         except OSError: pass
 
 
+def component_review(image_path, predictions):
+    """Optional vision-model review; observations only, never a recycler quote."""
+    key=os.getenv("GROQ_API_KEY")
+    if not key: return None
+    try:
+        import requests
+        with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
+        prompt=("Inspect this e-waste image for visibly identifiable components. Return concise plain text with: (1) each component actually visible, (2) its likely function, (3) material only if visually supportable and label uncertain guesses, (4) safe recovery route. Model detections: "+json.dumps(predictions)[:1800]+". Do not invent hidden components, exact composition, weight, purity, condition, prices, or recycler offers. If unclear, say so. End with: Recovery value cannot be calculated from an image; measured weight, verified material grade and a current buyer quote are required.")
+        r=requests.post("https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+            json={"model":os.getenv("GROQ_VISION_MODEL","qwen/qwen3.8-27b"),"messages":[{"role":"user","content":[{"type":"text","text":prompt},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+encoded}}]}],"temperature":0.2,"max_tokens":700},timeout=22)
+        if r.status_code>=400: return None
+        return r.json()["choices"][0]["message"]["content"].strip()
+    except Exception:
+        return None
+
 def save_scan(provider,predictions,quality_warnings,notice):
     if not session.get("uid"): return
     db().execute("INSERT INTO scans(user_id,provider,predictions,quality_warnings,notice) VALUES(?,?,?,?,?)",
@@ -209,7 +225,8 @@ def analyze():
                     cls=int(box.cls[0]); predictions.append({"name":model.names.get(cls,str(cls)),"confidence":round(float(box.conf[0]),3),"box":[round(float(x),3) for x in box.xyxy[0].tolist()]})
             notice="Visible-object model output only. Material and safety claims require verified evidence."
             save_scan("local-yolo",predictions,quality,notice)
-            return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice)
+            components=component_review(path,predictions)
+            return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice,component_insights=components,recovery_value=None)
         key=os.getenv("ROBOFLOW_API_KEY")
         if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
         import requests
@@ -220,7 +237,8 @@ def analyze():
         preds=[{"name":p.get("class","unknown"),"confidence":round(float(p.get("confidence",0)),3),"box":[p.get("x"),p.get("y"),p.get("width"),p.get("height")]} for p in raw.get("predictions",[])]
         notice="Model predictions are not proof of material composition or safety."
         save_scan("roboflow",preds,quality,notice)
-        return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice=notice)
+        components=component_review(path,preds)
+        return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice=notice,component_insights=components,recovery_value=None)
     except Exception:
         return jsonify(error="Image analysis failed. Try a clearer, well-lit image."),500
     finally:
