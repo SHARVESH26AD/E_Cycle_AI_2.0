@@ -6,3 +6,4 @@ torch==2.6.0+cpu
 torchvision==0.21.0+cpu
 ultralytics==8.3.70
 opencv-python-headless==4.10.0.84
+edge-tts==7.2.7
