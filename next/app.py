@@ -394,14 +394,15 @@ def component_review(image_path, predictions):
     "capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
     "Do not force these into generic 'unidentified object' if a common component name is visually supported. "
     "Detector predictions (clues, not truth): "+json.dumps(predictions)[:1800]+". "
-    "Return compact labelled fields: OBJECT / CATEGORY; DESCRIPTION; VISIBLE COMPONENTS; VISIBLE DAMAGE (burn marks, cracks, cuts, corrosion, swelling, broken or missing parts; say none visible if none); "
-    "VISUAL CONDITION; ORIGINAL RETAIL VALUE IN INDIA (indicative range only if exact model is clear, else not identifiable); "
-    "CURRENT RESALE VALUE (indicative ₹ range with condition assumptions, do not claim live quote); "
-    "MATERIAL RECOVERY VALUE (indicative ₹ range only when likely material and approximate weight assumptions are stated); "
-    "CONFIDENCE; WHAT TO CHECK NEXT. "
-    "For small components/wires, provide the most likely common object label and qualify it rather than defaulting to unidentified. "
-    "Never claim internal/hidden damage, exact weight, material purity, working status, exact brand/model or real-time market evidence from appearance alone. "
-    "Explicitly mark every rupee value as an estimate and state that physical testing/weight and a current local buyer quote can change it.")
+    "Return compact labelled fields and ALWAYS include rupee amounts for every visible object, even when exact model is unknown. "
+    "Fields: OBJECT / CATEGORY; DESCRIPTION; VISIBLE COMPONENTS; VISIBLE DAMAGE (burn marks, cracks, cuts, corrosion, swelling, broken/missing parts; say none visible if none); "
+    "VISUAL CONDITION; ORIGINAL/NEW REPLACEMENT VALUE IN INDIA (give a broad typical category-average ₹ range; for a loose component say equivalent replacement-purchase value, not a fictitious original retail price); "
+    "CURRENT CONDITION-ADJUSTED RESALE VALUE (MUST give a probable average ₹ range using typical Indian second-hand prices for the likely category and clearly state assumptions); "
+    "MATERIAL RECOVERY / SCRAP VALUE (MUST give a probable ₹ range using a stated assumed weight and typical Indian scrap rates; if weight is unknown, use a small/medium/large item assumption and label it); "
+    "MOST LIKELY ESTIMATE (one central ₹ amount for resale and one for scrap); CONFIDENCE (% or low/medium/high); WHAT TO CHECK NEXT. "
+    "Do not write 'not identifiable' as a substitute for all values. If exact identity is uncertain, choose the most likely visible category (insulated cable/wire, copper wire, PCB, IC/chip, RAM, capacitor, resistor, connector, charger, adapter, battery) and give a wider low-confidence category-average range. "
+    "For a component with no resale market, give a small-part resale estimate and still estimate material recovery. For an ordinary non-electronic object, identify it and give a category-average second-hand value; mark scrap value not applicable if it is not e-waste. "
+    "Never invent exact weight, material purity, working status, hidden damage, exact brand/model, or a live buyer quote. Values are probability-based indicative estimates, not verified real-time quotes. State assumptions and that actual weight, testing, grade and local Chennai/Tamil Nadu buyer rates may change them.")
     contents=[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/jpeg","data":encoded}}]}]
     try:
         answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1000)
