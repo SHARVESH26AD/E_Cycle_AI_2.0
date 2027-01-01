@@ -69,8 +69,46 @@ $('capture').addEventListener('click',()=>{if(!stream){$('liveStatus').textConte
 $('record').addEventListener('click',()=>{if(!stream){$('liveStatus').textContent='Start the camera first.';return}if(recorder?.state==='recording'){recorder.stop();$('record').textContent='Record clip';return}chunks=[];recorder=new MediaRecorder(stream);recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ecycle-camera-clip.webm';a.click();URL.revokeObjectURL(a.href)};recorder.start();$('record').textContent='Stop recording'});
 $('upload').addEventListener('change',async e=>{const files=Array.from(e.target.files||[]);if(!files.length)return;if(files.length===1){await analyze(files[0],files[0].name);return}const combined=[];for(const file of files){const d=await analyze(file,file.name);if(d?.predictions)combined.push(...d.predictions.map(p=>({...p,view:file.name})))}lastDetection={provider:'multi-angle-review',predictions:combined,notice:'Results aggregated from separate uploaded views. They do not establish hidden materials or condition.'};$('chatContext').textContent=combined.map(p=>p.name+' · '+p.view).join(', ')||'No predictions in uploaded views.';$('detectState').textContent='MULTI-ANGLE';renderResult(lastDetection);e.target.value=''});
 $('videoUpload').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f),v=document.createElement('video');v.src=url;v.muted=true;v.onloadedmetadata=async()=>{const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const ctx=c.getContext('2d'),duration=Math.max(.1,v.duration),times=[0,Math.max(.1,duration/3),Math.max(.1,2*duration/3),Math.max(.1,duration-.15)],all=[];for(const t of [...new Set(times)]){await new Promise(resolve=>{v.currentTime=t;v.onseeked=resolve});ctx.drawImage(v,0,0);const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.82));const d=await analyze(blob,'video-frame.jpg');if(d?.predictions)all.push(...d.predictions.map(p=>({...p,frame_time:t.toFixed(1)+'s'})))}lastDetection={provider:'video-sampled',predictions:all,notice:'Four sampled video frames. These are frame detections, not continuous video tracking.'};$('chatContext').textContent=all.map(p=>p.name+' @ '+p.frame_time).join(', ')||'No predictions in sampled frames.';URL.revokeObjectURL(url)}});
-let trackingBusy=false;
-async function trackFrame(){if(trackingBusy||!stream||!$('video').videoWidth)return;trackingBusy=true;$('video').parentElement.classList.add('scanning');const v=$('video'),c=scaledCanvas(v,640);lastCameraImage=c.toDataURL('image/jpeg',.68);const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.68));const fd=new FormData();fd.append('image',blob,'live.jpg');try{const r=await fetch('/api/track',{method:'POST',body:fd});if(!r.ok){const err=await r.json().catch(()=>({}));$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='MODEL REQUEST FAILED';$('liveStatus').textContent=err.error||'Live model request failed. Check your sign-in, model access and provider limits.';return}const d=await r.json();lastDetection=d;const overlay=$('trackCanvas');overlay.width=c.width;overlay.height=c.height;const ctx=overlay.getContext('2d');ctx.clearRect(0,0,overlay.width,overlay.height);ctx.strokeStyle='#4ce9f1';ctx.lineWidth=3;ctx.font='bold 18px DM Sans';d.predictions.forEach(p=>{if(!p.box||p.box.length<4)return;const [x1,y1,x2,y2]=p.box;ctx.strokeRect(x1,y1,x2-x1,y2-y1);const label=p.name+(p.track_id!=null?' #'+p.track_id:'');const w=ctx.measureText(label).width+14;ctx.fillStyle='#102c3be8';ctx.fillRect(x1,Math.max(0,y1-28),w,26);ctx.fillStyle='#dfffff';ctx.fillText(label,x1+7,Math.max(18,y1-9))});$('chatContext').textContent=d.predictions.map(p=>p.name+' #'+p.track_id).join(', ')||'No current detections';$('detectState').textContent='TRACKING';$('cameraOverlay').textContent='LIVE TRACKING · '+d.predictions.length+' OBJECT(S)';$('liveStatus').textContent='Live analysis refreshes every 2 seconds. '+(d.verification||'Single-model predictions require visual confirmation.');renderResult(d)}catch(e){$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='TRACKING INTERRUPTED';$('liveStatus').textContent='Live tracking request failed: '+(e?.message||'network or server error')+'. Check the connection and try again.'}finally{trackingBusy=false;$('video').parentElement.classList.remove('scanning')}}
+let trackingBusy=false,lastLiveReviewSignature='',lastLiveReviewAt=0,liveReviewBusy=false;
+async function requestLiveReview(blob,d,signature){
+ if(!d.predictions?.length||liveReviewBusy)return;
+ const now=Date.now();
+ if(signature===lastLiveReviewSignature&&now-lastLiveReviewAt<20000)return;
+ lastLiveReviewSignature=signature;lastLiveReviewAt=now;liveReviewBusy=true;
+ const fd=new FormData();fd.append('image',blob,'live-review.jpg');fd.append('predictions',JSON.stringify(d.predictions.slice(0,20)));
+ try{
+  const r=await fetch('/api/live-review',{method:'POST',body:fd});const result=await r.json();
+  if(!r.ok)throw new Error(result.error||'AI visual review unavailable');
+  d.component_insights=result.review;lastDetection=d;renderResult(d);
+  $('liveStatus').textContent='Live YOLO checks continue on the 2-second schedule. E BOT has added a visual identity, visible-damage and cautious-value review.';
+ }catch(e){
+  d.component_insights='E BOT visual review is unavailable right now: '+e.message+' The YOLO labels remain model predictions, not confirmed product identity or valuation.';
+  lastDetection=d;renderResult(d);
+ }finally{liveReviewBusy=false}
+}
+async function trackFrame(){
+ if(trackingBusy||!stream||!$('video').videoWidth)return;
+ trackingBusy=true;$('video').parentElement.classList.add('scanning');
+ const v=$('video'),c=scaledCanvas(v,640);lastCameraImage=c.toDataURL('image/jpeg',.68);
+ const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.68));
+ const fd=new FormData();fd.append('image',blob,'live.jpg');
+ try{
+  const r=await fetch('/api/track',{method:'POST',body:fd});
+  if(!r.ok){const err=await r.json().catch(()=>({}));$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='MODEL REQUEST FAILED';$('liveStatus').textContent=err.error||'Live model request failed. Check your sign-in, model access and provider limits.';return}
+  const d=await r.json();lastDetection=d;
+  const overlay=$('trackCanvas');overlay.width=c.width;overlay.height=c.height;
+  const ctx=overlay.getContext('2d');ctx.clearRect(0,0,overlay.width,overlay.height);
+  ctx.strokeStyle='#4ce9f1';ctx.lineWidth=3;ctx.font='bold 18px DM Sans';
+  d.predictions.forEach(p=>{if(!p.box||p.box.length<4)return;const [x1,y1,x2,y2]=p.box;ctx.strokeRect(x1,y1,x2-x1,y2-y1);const label=p.name+(p.track_id!=null?' #'+p.track_id:'');const w=ctx.measureText(label).width+14;ctx.fillStyle='#102c3be8';ctx.fillRect(x1,Math.max(0,y1-28),w,26);ctx.fillStyle='#dfffff';ctx.fillText(label,x1+7,Math.max(18,y1-9))});
+  $('chatContext').textContent=d.predictions.map(p=>p.name+' #'+p.track_id+(p.category?' · '+p.category:'')).join(', ')||'No current detections';
+  $('detectState').textContent='TRACKING';$('cameraOverlay').textContent='LIVE TRACKING · '+d.predictions.length+' OBJECT(S)';
+  $('liveStatus').textContent='YOLO frame checks are scheduled every 2 seconds; actual refresh speed also depends on hosted-model response time. '+(d.verification||'');
+  renderResult(d);
+  const signature=d.predictions.map(p=>{const b=p.box||[];return p.name+':'+b.map(x=>Math.round(x/120)).join(',')}).sort().join('|');
+  if(signature)requestLiveReview(blob,d,signature);else lastLiveReviewSignature='';
+ }catch(e){$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='TRACKING INTERRUPTED';$('liveStatus').textContent='Live tracking request failed: '+(e?.message||'network or server error')+'. Check the connection and try again.'}
+ finally{trackingBusy=false;$('video').parentElement.classList.remove('scanning')}
+}
 const savedLanguage=localStorage.getItem('ecycle-language')||'Auto';const savedSpeak=localStorage.getItem('ecycle-speak')!=='false';speakReplies=savedSpeak;if($('language'))$('language').value=savedLanguage;if($('defaultLanguage'))$('defaultLanguage').value=savedLanguage;if($('settingsSpeak'))$('settingsSpeak').checked=savedSpeak;
 $('saveSettings').addEventListener('click',()=>{const language=$('defaultLanguage').value;localStorage.setItem('ecycle-language',language);localStorage.setItem('ecycle-speak',String($('settingsSpeak').checked));$('language').value=language;speakReplies=$('settingsSpeak').checked;$('settingsSaved').textContent='Preferences saved on this device.'});
 $('clearChat').addEventListener('click',()=>{history.length=0;localStorage.removeItem('ecycle-chat-history');$('messages').innerHTML='';const w=document.createElement('div');w.className='welcome';const mark=document.createElement('div');mark.className='welcome-mark';mark.textContent='✦';const title=document.createElement('h2');title.textContent='What would you like to explore?';const desc=document.createElement('p');desc.textContent="I'm here for your questions, ideas, and e-waste analysis.";const picks=document.createElement('div');picks.className='suggestions';['How does e-waste recycling work?','Explain the components in a laptop.','Help me understand YOLO tracking.'].forEach(label=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{$('message').value=label;$('message').focus()};picks.append(b)});w.append(mark,title,desc,picks);$('messages').append(w);setRobot('A fresh conversation. What shall we explore?')});
