@@ -387,6 +387,7 @@ def track():
 
 def component_review(image_path, predictions):
     """Multimodal Gemini visual review; no OpenAI calls."""
+    if not (os.getenv("GEMINI_API_KEY") or "").strip(): return None
     with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
     prompt=("Inspect this image independently of the detector. Identify the visible object as specifically as the pixels support. "
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, "
@@ -402,8 +403,12 @@ def component_review(image_path, predictions):
     "Never claim internal/hidden damage, exact weight, material purity, working status, exact brand/model or real-time market evidence from appearance alone. "
     "Explicitly mark every rupee value as an estimate and state that physical testing/weight and a current local buyer quote can change it.")
     contents=[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/jpeg","data":encoded}}]}]
-    answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1000)
-    return answer
+    try:
+        answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1000)
+        return answer
+    except Exception as exc:
+        app.logger.warning("Gemini component review unavailable: %s",type(exc).__name__)
+        return None
 
 
 @app.post("/api/live-review")
