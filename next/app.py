@@ -102,8 +102,9 @@ def speak_audio():
         audio=asyncio.run(synth())
         if not audio: raise RuntimeError("No audio returned")
         return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store"})
-    except Exception:
-        return jsonify(error="Multilingual speech service is unavailable; use the browser voice fallback."),503
+    except Exception as exc:
+        app.logger.warning("Edge TTS failed: %s",type(exc).__name__)
+        return jsonify(error="Cloud speech service is unavailable; the browser voice fallback will be used.",fallback="browser"),503
 
 def response_output_text(payload):
     if isinstance(payload,dict) and isinstance(payload.get("output_text"),str):
@@ -154,8 +155,26 @@ def chat():
             headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
             json={"model":model,"instructions":instructions,"input":inputs,"max_output_tokens":1000},timeout=45)
         if r.status_code>=400:
-            app.logger.warning("OpenAI Responses API returned HTTP %s",r.status_code)
-            return jsonify(error="OpenAI could not complete the request. Check API billing, key permissions and model access."),502
+            try:
+                err=r.json().get("error",{})
+            except Exception:
+                err={}
+            code=str(err.get("code") or err.get("type") or "unknown")
+            request_id=r.headers.get("x-request-id","not-provided")
+            app.logger.warning("OpenAI Responses API failed: status=%s code=%s request_id=%s",r.status_code,code,request_id)
+            if r.status_code==429 and code in ("insufficient_quota","credit_balance_exhausted","billing_hard_limit_reached","organization_spend_limit_exceeded","project_spend_limit_exceeded","api_key_spend_limit_exceeded","organization_usage_limit_exceeded"):
+                message="OpenAI API credits or a spending limit are exhausted. Check the API project's Billing and Limits; a ChatGPT subscription does not fund API usage."
+            elif r.status_code==429:
+                message="OpenAI is rate-limiting this project. Wait briefly and retry; check API usage limits if it continues."
+            elif r.status_code==401:
+                message="OpenAI rejected the API key. Check that OPENAI_API_KEY is valid for this API project."
+            elif r.status_code==403:
+                message="This API project does not have permission to use the selected model."
+            elif r.status_code==404:
+                message="The selected OpenAI model is unavailable to this API project. Check OPENAI_MODEL / OPENAI_VISION_MODEL."
+            else:
+                message="OpenAI request failed (HTTP %s, %s). Check the API project and model access."%(r.status_code,code)
+            return jsonify(error=message,provider_status=r.status_code,error_code=code,request_id=request_id),502
         reply=response_output_text(r.json())
         if not reply:
             app.logger.warning("OpenAI chat returned HTTP 200 but empty output; model=%s",model)
@@ -251,7 +270,9 @@ def component_review(image_path, predictions):
                     {"type":"input_image","image_url":"data:image/jpeg;base64,"+encoded}]}],
                   "max_output_tokens":700},timeout=35)
         if r.status_code>=400:
-            app.logger.warning("OpenAI component review returned HTTP %s",r.status_code)
+            try: code=r.json().get("error",{}).get("code","unknown")
+            except Exception: code="unknown"
+            app.logger.warning("OpenAI component review failed: status=%s code=%s",r.status_code,code)
             return None
         return response_output_text(r.json()) or None
     except Exception:
