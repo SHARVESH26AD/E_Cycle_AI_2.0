@@ -26,7 +26,10 @@ DATA_DIR.mkdir(exist_ok=True)
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("ECYCLE_SECRET_KEY", "change-this-secret-before-deployment")
+app.secret_key = os.environ.get("ECYCLE_SECRET_KEY")
+if not app.secret_key:
+    raise RuntimeError("ECYCLE_SECRET_KEY must be configured in the server environment.")
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=True)
 app.config["MAX_CONTENT_LENGTH"] = 80 * 1024 * 1024
 
 
