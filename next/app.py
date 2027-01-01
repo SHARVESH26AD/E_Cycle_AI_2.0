@@ -497,44 +497,38 @@ def track():
         except OSError: pass
 
 def fallback_component_report(predictions):
-    """Conservative category estimates when Gemini is unavailable."""
+    """Transparent estimate-only report when multimodal visual AI is unavailable."""
     if not predictions:
-        return "No reliable object detected. No item-specific value can be assigned. Improve lighting and move closer."
-    groups = [
-        (("wire","cable","cord"),"Wire / cable","₹100–₹800","₹10–₹250","₹5–₹80"),
-        (("pcb","circuit","motherboard"),"PCB / circuit board","₹300–₹12,000","₹20–₹1,500","₹5–₹250"),
-        (("chip","ic","processor","cpu"),"IC / chip / processor","₹100–₹30,000","₹0–₹3,000","₹1–₹100"),
-        (("ram","memory"),"RAM module","₹500–₹8,000","₹50–₹2,500","₹5–₹100"),
-        (("battery","cell"),"Battery / cell","₹100–₹5,000","₹0–₹500","₹0–₹100"),
-        (("charger","adapter","power supply"),"Charger / adapter","₹300–₹3,000","₹20–₹600","₹5–₹80"),
-        (("phone","mobile"),"Mobile phone","₹4,000–₹1,00,000","₹100–₹20,000","₹20–₹500"),
-        (("laptop","notebook"),"Laptop","₹20,000–₹2,00,000","₹300–₹35,000","₹100–₹1,500"),
-        (("screen","monitor","display"),"Screen / display","₹1,000–₹30,000","₹0–₹4,000","₹10–₹300"),
-        (("fan","motor"),"Motor / fan","₹300–₹8,000","₹20–₹1,500","₹10–₹300"),
-        (("connector","plug","socket"),"Connector / plug","₹20–₹800","₹0–₹100","₹1–₹30"),
-        (("capacitor","resistor","component"),"Electronic component","₹1–₹500","₹0–₹50","₹0–₹10")
-    ]
-    reports = []
-    for n, item in enumerate(predictions[:20], 1):
-        name = str(item.get("name", "electronic component")).lower()
-        match = next((g for g in groups if any(k in name for k in g[0])), None)
-        if match:
-            label, new_value, resale, scrap = match[1:]
-        else:
-            label = str(item.get("name", "Electronic item")).title()
-            new_value, resale, scrap = "₹100–₹10,000", "₹0–₹2,000", "₹1–₹300"
-        confidence = round(float(item.get("confidence", 0) or 0) * 100)
+        return "No detected object. Adjust the frame and retry."
+    groups=[
+        (("wire","cable","cord"),"Wire / cable","₹100–₹800","₹10–₹250"),
+        (("pcb","circuit","motherboard"),"PCB / circuit board","₹300–₹12,000","₹20–₹1,500"),
+        (("chip","ic","processor","cpu"),"IC / chip / processor","₹100–₹30,000","₹0–₹3,000"),
+        (("ram","memory"),"RAM module","₹500–₹8,000","₹50–₹2,500"),
+        (("battery","cell"),"Battery / cell","₹100–₹5,000","₹0–₹500"),
+        (("charger","adapter","power supply"),"Charger / adapter","₹300–₹3,000","₹20–₹600"),
+        (("phone","mobile"),"Mobile phone","₹4,000–₹1,00,000","₹100–₹20,000"),
+        (("laptop","notebook"),"Laptop","₹20,000–₹2,00,000","₹300–₹35,000"),
+        (("screen","monitor","display"),"Screen / display","₹1,000–₹30,000","₹0–₹4,000"),
+        (("fan","motor"),"Motor / fan","₹300–₹8,000","₹20–₹1,500"),
+        (("connector","plug","socket"),"Connector / plug","₹20–₹800","₹0–₹100"),
+        (("capacitor","resistor","component"),"Electronic component","₹1–₹500","₹0–₹50")]
+    reports=[]
+    for n,item in enumerate(predictions[:20],1):
+        name=str(item.get("name","Electronic item")).lower()
+        match=next((g for g in groups if any(k in name for k in g[0])),None)
+        label,before,after=(match[1],match[2],match[3]) if match else (str(item.get("name","Electronic item")).title(),"₹100–₹10,000","₹0–₹2,000")
+        confidence=round(float(item.get("confidence",0) or 0)*100)
         reports.append(
-            f"{n}. OBJECT: {label} (YOLO candidate: {item.get('name','unknown')}; confidence {confidence}%).\n"
-            "VISIBLE DESCRIPTION: Category estimate from detector label; detailed visual inspection unavailable.\n"
-            "DAMAGE: Not reliably assessed in fallback. Inspect for cracks, burns, corrosion, cuts, swelling and missing parts.\n"
-            "CONDITION / ROUTE: UNVERIFIED. If intact and safety-tested: REUSABLE. If failed but processable: RECYCLABLE. Only trained inspection can confirm NOT RECOVERABLE.\n"
-            f"NEW / REPLACEMENT INDICATIVE VALUE: {new_value}.\n"
-            f"CONDITION-ADJUSTED RESALE INDICATIVE RANGE: {resale}.\n"
-            f"MATERIAL RECOVERY / SCRAP INDICATIVE RANGE: {scrap}.\n"
-            "Values are broad India category estimates, not live buyer rates. Confirm model, weight, grade and local recycler quote."
-        )
-    return "\n\n".join(reports)
+            f"{n}. OBJECT: {label} (detector confidence {confidence}%).\\n"
+            "DESCRIPTION: Category inferred from detector label; this fallback is not a pixel-level damage model.\\n"
+            "VISIBLE DAMAGE: Inspect the visible casing and board for cracks, burn marks, cuts, corrosion, swelling and missing parts; this detector-only fallback cannot confirm a damaged patch.\\n"
+            "DAMAGE LOCATION: No patch localisation from the category detector; inspect casing, edges, connectors and board surfaces.\\n"
+            "VISUAL CONDITION: Not function-tested; treat as unverified.\\n"
+            "RECOVERY DECISION: Likely recyclable pending inspection; reusable only after functional and electrical-safety testing; not recoverable only after qualified inspection.\\n"
+            f"BEFORE DAMAGE VALUE: {before} (indicative intact-category estimate).\\n"
+            f"AFTER DAMAGE VALUE: {after} (indicative condition-adjusted estimate; assumes visible damage/unknown function).")
+    return "\\n\\n".join(reports)
 
 
 def component_review(image_path, predictions):
