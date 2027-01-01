@@ -14,3 +14,63 @@
 @keyframes micPulse{50%{box-shadow:0 0 0 7px #ff718833}}
 .chat-form .send-btn:disabled{opacity:.6;cursor:wait}
 @media(max-width:760px){.topbar{gap:8px}.nav{display:flex;overflow-x:auto;justify-content:flex-start;gap:6px;padding:4px 0 8px;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}.nav-btn{flex:0 0 auto;white-space:nowrap}.chat-form{gap:7px}.attach-btn{width:42px;min-width:42px}.chat-form input{padding:13px 11px;min-width:0}.chat-image-preview{width:100%}}
+
+/* E-Cycle AI expressive robot v2 — high-contrast face, animated mouth, articulated five-finger hands */
+.bot-scene{height:260px;min-height:260px;overflow:visible;perspective:900px}
+.bot-aura{width:245px;height:245px;background:radial-gradient(circle,#13c9df35 0%,#0b83a51b 42%,transparent 70%);box-shadow:0 0 70px #0bc8ef22}
+.robot{width:220px;height:250px;filter:drop-shadow(0 14px 22px #0008);animation:robot-hover 4.4s ease-in-out infinite;--look-x:0px;--look-y:0px}
+.robot-antenna{height:17px;width:5px;background:#b9f6ff;border-radius:8px;position:relative;z-index:3;margin-bottom:-2px}
+.robot-antenna:before{content:'';position:absolute;top:-8px;left:-5px;width:15px;height:15px;border-radius:50%;background:#54f4cb;box-shadow:0 0 16px #54f4cb}
+.robot-antenna i{display:block;position:absolute;top:5px;left:-5px;width:15px;height:3px;background:#168eac}
+.robot-head{position:relative;width:142px;height:112px;padding:8px;border:5px solid #d9fbff;border-radius:43px 43px 35px 35px;background:linear-gradient(145deg,#ffffff 0%,#e2f7fb 54%,#a6d9e6 100%);box-shadow:inset 0 -9px 13px #5b91a544,0 0 0 3px #3a9ab8,0 9px 20px #0005;z-index:3}
+.robot-ear{position:absolute;top:36px;width:13px;height:31px;border-radius:8px;background:linear-gradient(#b5f6ff,#2886a8);border:2px solid #eaffff}
+.robot-ear.left{left:-15px}.robot-ear.right{right:-15px}
+.robot-face{height:100%;width:100%;position:relative;border-radius:29px;background:linear-gradient(145deg,#102b42,#071a2b 75%);border:2px solid #5fdcf0;box-shadow:inset 0 0 18px #0b789b66;overflow:hidden}
+.robot-brows{position:absolute;top:20px;left:20px;right:20px;display:flex;justify-content:space-between}
+.robot-brows i{width:28px;height:5px;border-radius:8px;background:#8ff7ed;box-shadow:0 0 9px #45e8f6;transform:rotate(-7deg)}
+.robot-brows i+ i{transform:rotate(7deg)}
+.robot-eyes{position:absolute;top:29px;left:18px;right:18px;display:flex;justify-content:space-between}
+.robot-eye{width:34px;height:30px;border-radius:13px 13px 15px 15px;background:#efffff;display:grid;place-items:center;box-shadow:0 0 13px #55eaffaa;overflow:hidden;animation:robot-blink 5.8s infinite}
+.robot-eye i{width:13px;height:17px;border-radius:50%;background:#12b7d5;box-shadow:0 0 8px #18dfff;transform:translate(var(--look-x),var(--look-y));transition:transform .12s}
+.robot-cheeks{position:absolute;top:65px;left:13px;right:13px;display:flex;justify-content:space-between}
+.robot-cheeks i{width:13px;height:6px;border-radius:50%;background:#f38c9a;opacity:.8;filter:blur(2px)}
+.robot-mouth{position:absolute;left:50%;top:70px;transform:translateX(-50%);width:31px;height:11px;border:2px solid #69f3e8;border-top:0;border-radius:0 0 18px 18px;background:#072031;box-shadow:0 0 9px #20e4e0;overflow:hidden}
+.robot-mouth i{display:block;width:100%;height:3px;background:#a3fff2;opacity:0;position:absolute;bottom:0}
+.robot-neck{height:13px;width:35px;margin:-1px auto 0;background:linear-gradient(90deg,#4c9eb4,#d8fbff,#4b9bb5);border-radius:0 0 8px 8px;position:relative;z-index:2}
+.robot-torso{position:relative;width:151px;height:94px;margin:-1px auto 0;border:5px solid #c4f3fb;border-radius:33px 33px 18px 18px;background:linear-gradient(145deg,#f4ffff 0%,#b8e7f0 42%,#438ca8 100%);box-shadow:inset 0 -10px 14px #215c7855,0 10px 20px #0005;z-index:2}
+.robot-chest-core{position:absolute;left:50%;top:16px;transform:translateX(-50%);width:43px;height:43px;border-radius:50%;display:grid;place-items:center;color:#064c54;font-size:25px;background:radial-gradient(circle,#baffed,#28d7c0 60%,#087b91);border:3px solid #e7ffff;box-shadow:0 0 17px #4affd588}
+.robot-chest-line{position:absolute;bottom:10px;left:27px;right:27px;height:3px;border-radius:5px;background:#2a819b;opacity:.6}
+.robot-arm{position:absolute;top:12px;width:56px;height:82px;transform-origin:top center}
+.robot-arm-left{left:-37px;transform:rotate(18deg)}
+.robot-arm-right{right:-37px;transform:rotate(-18deg)}
+.robot-upper-arm{position:absolute;top:0;left:9px;width:23px;height:38px;border:3px solid #e7ffff;border-radius:14px;background:linear-gradient(90deg,#5b9fb5,#e9ffff,#6aa8bd)}
+.robot-forearm{position:absolute;top:31px;left:14px;width:19px;height:31px;border:3px solid #e7ffff;border-radius:12px;background:linear-gradient(90deg,#4c91a9,#dffaff)}
+.robot-hand{position:absolute;top:56px;left:5px;width:40px;height:29px}
+.robot-hand i{position:absolute;bottom:1px;width:6px;height:19px;border-radius:6px 6px 4px 4px;background:linear-gradient(90deg,#4b9ab3,#e8ffff,#7cb8c9);border:1px solid #efffff;transform-origin:bottom center}
+.robot-hand i:nth-child(1){left:2px;height:15px;transform:rotate(13deg)}
+.robot-hand i:nth-child(2){left:10px;height:21px}
+.robot-hand i:nth-child(3){left:18px;height:22px}
+.robot-hand i:nth-child(4){left:26px;height:18px;transform:rotate(-5deg)}
+.robot-hand i.thumb{left:32px;bottom:5px;height:13px;transform:rotate(-42deg);transform-origin:bottom left}
+.robot.is-speaking .robot-mouth{animation:robot-talk .18s ease-in-out infinite alternate}
+.robot.is-speaking .robot-mouth i{opacity:1}
+.robot.is-speaking .robot-eye{animation:robot-blink 5.8s infinite,robot-eye-talk 1.8s ease-in-out infinite}
+.robot.is-speaking .robot-arm-right{animation:robot-talk-gesture 1.2s ease-in-out infinite alternate}
+.robot.is-speaking .robot-hand i{animation:robot-fingers .38s ease-in-out infinite alternate}
+.robot.is-listening .robot-eye{box-shadow:0 0 18px #5dffbd;transform:scale(1.08)}
+.robot.is-listening .robot-mouth{width:19px;height:17px;border:3px solid #69f3e8;border-radius:50%;background:#082031}
+.robot.gesture-wave .robot-arm-right{animation:robot-wave 1.4s ease-in-out}
+.robot.gesture-wave .robot-hand i{animation:robot-fingers .5s ease-in-out infinite alternate}
+.robot.gesture-explain .robot-arm-left{animation:robot-explain 1.5s ease-in-out}
+.robot.gesture-point .robot-arm-right{animation:robot-point 1.5s ease-in-out}
+@keyframes robot-hover{0%,100%{translate:0 0}50%{translate:0 -7px}}
+@keyframes robot-talk{from{height:5px;width:20px;border-radius:50%}to{height:22px;width:27px;border-radius:45%}}
+@keyframes robot-eye-talk{50%{transform:scaleY(.88)}}
+@keyframes robot-blink{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.08)}}
+@keyframes robot-talk-gesture{from{transform:rotate(-18deg)}to{transform:rotate(-43deg)}}
+@keyframes robot-wave{0%,100%{transform:rotate(-18deg)}25%,65%{transform:rotate(-76deg)}45%,85%{transform:rotate(-55deg)}}
+@keyframes robot-explain{0%,100%{transform:rotate(18deg)}50%{transform:rotate(48deg)}}
+@keyframes robot-point{0%,100%{transform:rotate(-18deg)}50%{transform:rotate(-58deg)}}
+@keyframes robot-fingers{to{filter:brightness(1.3);transform:translateY(-2px)}}
+@media(max-width:760px){.bot-scene{height:235px;min-height:235px}.robot{scale:.9}.assistant-card{display:flex}.bot-scene{width:100%}}
+@media(prefers-reduced-motion:reduce){.robot,.robot *{animation:none!important;transition:none!important}}
