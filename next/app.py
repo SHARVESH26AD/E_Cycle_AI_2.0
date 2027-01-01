@@ -184,6 +184,28 @@ def gemini_generate(contents, system_instruction, max_output_tokens=1100):
             break
     raise RuntimeError("AI is temporarily busy. Automatic retries and backup models were tried; please retry shortly. ("+last_error+")")
 
+def local_chat_fallback(message, camera_context=""):
+    """Small deterministic e-waste helper used only when the hosted LLM quota is unavailable."""
+    q=(message or "").lower()
+    if re.search(r"\b(hi|hello|hey|good morning|good evening)\b",q):
+        return "Hello! I am E BOT. I can help with e-waste identification, safe handling, reuse and recycling guidance. Live AI conversation may be limited while the Gemini service quota is unavailable."
+    if any(x in q for x in ("what can you do","your features","help me","what do you do")):
+        return ("I can help identify visible e-waste candidates through the camera, track detected objects, show indicative INR replacement/resale/scrap ranges, explain safe recycling routes and answer e-waste questions. "
+                "When the external AI quota is unavailable, camera detections and category estimates can continue, but open-ended answers and image-specific damage inspection may be limited.")
+    if any(x in q for x in ("battery","swollen","leaking")):
+        return ("Battery safety: do not puncture, crush, heat, charge or open a damaged battery. Keep it away from metal objects and heat; if it is hot, smoking or actively leaking, move away and contact local emergency/safety personnel. "
+                "Give used batteries to an authorised e-waste or battery collection point. A camera cannot certify that a battery is electrically safe.")
+    if any(x in q for x in ("recycl","dispose","throw","scrap","e-waste")):
+        return ("Do not put e-waste in ordinary household waste or burn it. Keep batteries separate, avoid dismantling unknown parts, and use an authorised e-waste collection centre or registered recycler. "
+                "Reuse is appropriate only after functional and safety checks; recycling is for items that can be safely processed.")
+    if any(x in q for x in ("reusable","recoverable","condition","damage","repair")):
+        return ("REUSABLE: only when the item passes functional and electrical-safety checks. RECYCLABLE: when it has failed but its materials can be safely recovered by an authorised recycler. NOT RECOVERABLE: use this label only after qualified inspection confirms no safe recovery route. "
+                "Visible cracks or burns can be flagged, but a camera cannot verify hidden faults or electrical safety.")
+    if camera_context and any(x in q for x in ("value","price","worth","detected","object","item","camera")):
+        return ("Latest camera context (model predictions, not confirmed identity): "+str(camera_context)[:1800]+"\nTreat all rupee values as broad category estimates, not live quotes. Exact model, weight, condition and buyer rates must be checked.")
+    return ("My hosted conversational AI is temporarily unavailable because its provider quota is exhausted. I can still provide the built-in e-waste safety and recycling guidance, and the camera can continue using YOLO detections with clearly labelled category estimates. "
+            "I cannot honestly provide a full research-backed or general-purpose AI answer until an AI provider is available again.")
+
 @app.post("/api/chat")
 @login_required
 def chat():
@@ -220,10 +242,11 @@ def chat():
         reply,model=gemini_generate(contents,instructions,1200)
         return jsonify(reply=reply,model=model,provider="gemini")
     except RuntimeError as exc:
-        return jsonify(error=str(exc)),503
-    except Exception:
+        app.logger.warning("Gemini chat unavailable; serving local guidance: %s",type(exc).__name__)
+        return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="Hosted AI quota unavailable; this is deterministic guidance, not a generated AI answer.")
+    except Exception as exc:
         app.logger.exception("Gemini chat failed")
-        return jsonify(error="Gemini is temporarily unavailable. Please retry shortly."),502
+        return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="Hosted AI unavailable; this is deterministic guidance, not a generated AI answer.")
 
 
 _TRACKERS={}
