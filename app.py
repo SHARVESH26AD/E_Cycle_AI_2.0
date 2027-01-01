@@ -345,7 +345,10 @@ def api_analyze():
     stored_name = f"{uuid.uuid4().hex}.{extension}"
     path = UPLOAD_DIR / stored_name
     uploaded.save(path)
-    result = analyse_image(path)
+    try:
+        result = analyse_image(path)
+    finally:
+        path.unlink(missing_ok=True)
     scan_id, created = save_scan(session["user_id"], secure_filename(uploaded.filename), result)
     result.update({"scan_id": scan_id, "created_at": created, "filename": secure_filename(uploaded.filename)})
     return jsonify(result)
@@ -382,6 +385,7 @@ def api_analyze_video():
         results.append(analyse_image(frame_path))
         frame_path.unlink(missing_ok=True)
     capture.release()
+    path.unlink(missing_ok=True)
     combined = next((r for r in results if r.get("status") == "detected"), None)
     if combined is None:
         combined = results[0] if results else {
