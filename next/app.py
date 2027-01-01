@@ -293,7 +293,7 @@ def chat():
     except Exception as exc:
         app.logger.warning("All hosted chat AI providers unavailable; serving local guidance: %s",type(exc).__name__)
         reply=local_chat_fallback(message,context)
-        target=language if language!="Auto" else next((name for name,pattern in {"தமிழ்":r"[\\u0B80-\\u0BFF]","हिन्दी":r"[\\u0900-\\u097F]","తెలుగు":r"[\\u0C00-\\u0C7F]","ಕನ್ನಡ":r"[\\u0C80-\\u0CFF]","മലയാളം":r"[\\u0D00-\\u0D7F]","বাংলা":r"[\\u0980-\\u09FF]"}.items() if re.search(pattern,message)), "English")
+        target=language if language!="Auto" else next((name for name,pattern in {"தமிழ்":r"[\u0B80-\u0BFF]","हिन्दी":r"[\u0900-\u097F]","తెలుగు":r"[\u0C00-\u0C7F]","ಕನ್ನಡ":r"[\u0C80-\u0CFF]","മലയാളം":r"[\u0D00-\u0D7F]","বাংলা":r"[\u0980-\u09FF]"}.items() if re.search(pattern,message)), "English")
         codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
         if target in codes:
             try:
