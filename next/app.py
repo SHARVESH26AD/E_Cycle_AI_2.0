@@ -222,6 +222,7 @@ def track():
     try:
         raw=roboflow_infer(path)
         items=assign_track_ids(roboflow_predictions(raw))
+        app.logger.info("Roboflow live frame: detections=%d labels=%s track_ids=%s",len(items),[p["name"] for p in items],[p["track_id"] for p in items])
         return jsonify(provider="roboflow-hosted",predictions=items,tracking=True,
                        tracking_method="IoU association across successive hosted-model frames")
     except Exception as exc:
