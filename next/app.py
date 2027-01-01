@@ -82,7 +82,7 @@ def speak_audio():
     text=re.sub(r"!\[([^\]]*)\]\([^)]+\)",r"\1",text)
     text=re.sub(r"\[([^\]]+)\]\([^)]+\)",r"\1",text)
     text=re.sub(r"https?://\S+"," ",text)
-    text=re.sub(r"(?m)^\s{0,3}#{1,6}\s*|(?m)^\s*>\s?","",text)
+    text=re.sub(r"(?m)^\s{0,3}#{1,6}\s*|^\s*>\s?","",text)
     text=re.sub(r"\*\*|__|~~|[*_]|[{}\[\]<>|#]"," ",text)
     text=re.sub(r"\s+"," ",text).strip()
     lang=str(data.get("language","Auto"))
