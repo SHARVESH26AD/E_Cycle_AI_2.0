@@ -98,7 +98,7 @@ def speak_audio():
     needs_translation=(lang not in ("Auto","English") and (not pattern or not re.search(pattern,text)))
     if needs_translation:
         translated=False
-        translation_contents=[{"role":"user","parts":[{"text":"Translate this response naturally and faithfully into "+language_names.get(lang,lang)+". Preserve every number, ₹ amount, name and meaning. Output only the translation.\\n\\n"+text}]}]
+        translation_contents=[{"role":"user","parts":[{"text":"Translate this response naturally and faithfully into "+language_names.get(lang,lang)+". Preserve every number, ₹ amount, name and meaning. Output only the translation.\n\n"+text}]}]
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
                 speech_text,_=groq_generate(translation_contents,"You are a precise multilingual translator.",500)
@@ -191,7 +191,7 @@ def gemini_generate(contents, system_instruction, max_output_tokens=1100):
                 app.logger.warning("Gemini returned invalid JSON: model=%s",model)
                 break
             parts=(payload.get("candidates") or [{}])[0].get("content",{}).get("parts",[])
-            answer="\\n".join(item.get("text","") for item in parts if isinstance(item,dict) and item.get("text")).strip()
+            answer="\n".join(item.get("text","") for item in parts if isinstance(item,dict) and item.get("text")).strip()
             if answer:
                 if model!=primary: app.logger.info("Gemini fallback model succeeded: %s",model)
                 return answer,model
@@ -520,15 +520,15 @@ def fallback_component_report(predictions):
         label,before,after=(match[1],match[2],match[3]) if match else (str(item.get("name","Electronic item")).title(),"₹100–₹10,000","₹0–₹2,000")
         confidence=round(float(item.get("confidence",0) or 0)*100)
         reports.append(
-            f"{n}. OBJECT: {label} (detector confidence {confidence}%).\\n"
-            "DESCRIPTION: Category inferred from detector label; this fallback is not a pixel-level damage model.\\n"
-            "VISIBLE DAMAGE: Inspect the visible casing and board for cracks, burn marks, cuts, corrosion, swelling and missing parts; this detector-only fallback cannot confirm a damaged patch.\\n"
-            "DAMAGE LOCATION: No patch localisation from the category detector; inspect casing, edges, connectors and board surfaces.\\n"
-            "VISUAL CONDITION: Not function-tested; treat as unverified.\\n"
-            "RECOVERY DECISION: Likely recyclable pending inspection; reusable only after functional and electrical-safety testing; not recoverable only after qualified inspection.\\n"
-            f"BEFORE DAMAGE VALUE: {before} (indicative intact-category estimate).\\n"
+            f"{n}. OBJECT: {label} (detector confidence {confidence}%).\n"
+            "DESCRIPTION: Category inferred from detector label; this fallback is not a pixel-level damage model.\n"
+            "VISIBLE DAMAGE: Inspect the visible casing and board for cracks, burn marks, cuts, corrosion, swelling and missing parts; this detector-only fallback cannot confirm a damaged patch.\n"
+            "DAMAGE LOCATION: No patch localisation from the category detector; inspect casing, edges, connectors and board surfaces.\n"
+            "VISUAL CONDITION: Not function-tested; treat as unverified.\n"
+            "RECOVERY DECISION: Likely recyclable pending inspection; reusable only after functional and electrical-safety testing; not recoverable only after qualified inspection.\n"
+            f"BEFORE DAMAGE VALUE: {before} (indicative intact-category estimate).\n"
             f"AFTER DAMAGE VALUE: {after} (indicative condition-adjusted estimate; assumes visible damage/unknown function).")
-    return "\\n\\n".join(reports)
+    return "\n\n".join(reports)
 
 
 def component_review(image_path, predictions):
