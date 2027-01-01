@@ -81,30 +81,36 @@ def speak_audio():
     lang=str(data.get("language","Auto"))
     if not text: return jsonify(error="No speech text."),400
     voices={"English":"en-IN-NeerjaNeural","தமிழ்":"ta-IN-PallaviNeural","हिन्दी":"hi-IN-SwaraNeural","తెలుగు":"te-IN-ShrutiNeural","ಕನ್ನಡ":"kn-IN-SapnaNeural","മലയാളം":"ml-IN-SobhanaNeural","বাংলা":"bn-IN-TanishaaNeural","मराठी":"mr-IN-AarohiNeural","Español":"es-ES-ElviraNeural","Français":"fr-FR-DeniseNeural","العربية":"ar-SA-ZariyahNeural","中文":"zh-CN-XiaoxiaoNeural","日本語":"ja-JP-NanamiNeural"}
+    language_names={"தமிழ்":"Tamil","हिन्दी":"Hindi","తెలుగు":"Telugu","ಕನ್ನಡ":"Kannada","മലയാളം":"Malayalam","বাংলা":"Bengali","मराठी":"Marathi","Español":"Spanish","Français":"French","العربية":"Arabic","中文":"Simplified Chinese","日本語":"Japanese","English":"English"}
+    script_patterns={"தமிழ்":r"[\\u0B80-\\u0BFF]","हिन्दी":r"[\\u0900-\\u097F]","తెలుగు":r"[\\u0C00-\\u0C7F]","ಕನ್ನಡ":r"[\\u0C80-\\u0CFF]","മലയാളം":r"[\\u0D00-\\u0D7F]","বাংলা":r"[\\u0980-\\u09FF]","मराठी":r"[\\u0900-\\u097F]","العربية":r"[\\u0600-\\u06FF]","中文":r"[\\u4E00-\\u9FFF]","日本語":r"[\\u3040-\\u30FF\\u4E00-\\u9FFF]"}
     if lang=="Auto":
-        if re.search(r"[\u0B80-\u0BFF]",text): lang="தமிழ்"
-        elif re.search(r"[\u0900-\u097F]",text): lang="हिन्दी"
-        elif re.search(r"[\u0C00-\u0C7F]",text): lang="తెలుగు"
-        elif re.search(r"[\u0C80-\u0CFF]",text): lang="ಕನ್ನಡ"
-        elif re.search(r"[\u0D00-\u0D7F]",text): lang="മലയാളം"
-        elif re.search(r"[\u0980-\u09FF]",text): lang="বাংলা"
-        elif re.search(r"[\u0600-\u06FF]",text): lang="العربية"
-        elif re.search(r"[\u4E00-\u9FFF]",text): lang="中文"
-        elif re.search(r"[\u3040-\u30FF]",text): lang="日本語"
-        else: lang="English"
+        detected=next((name for name,pattern in script_patterns.items() if re.search(pattern,text)),None)
+        lang=detected or "English"
+    speech_text=text
+    pattern=script_patterns.get(lang)
+    needs_translation=(lang not in ("Auto","English") and (not pattern or not re.search(pattern,text)))
+    if needs_translation:
+        try:
+            speech_text,_=gemini_generate(
+                [{"role":"user","parts":[{"text":"Translate the following assistant response naturally and faithfully into "+language_names.get(lang,lang)+". Preserve all numbers, ₹ amounts, names, units and meaning. Output only the translation, with no notes.\\n\\n"+text}]}],
+                "You are a professional multilingual speech translator. Do not summarize or add facts.",700)
+            speech_text=speech_text.strip()
+        except Exception as exc:
+            app.logger.warning("Speech translation unavailable: %s",type(exc).__name__)
+            return jsonify(error="Translation to "+language_names.get(lang,lang)+" is unavailable right now. Check the Gemini API quota and retry.",fallback="none"),503
     try:
         import asyncio, edge_tts
         async def synth():
             chunks=[]
-            async for part in edge_tts.Communicate(text,voices.get(lang,"en-IN-NeerjaNeural")).stream():
+            async for part in edge_tts.Communicate(speech_text,voices.get(lang,"en-IN-NeerjaNeural")).stream():
                 if part.get("type")=="audio": chunks.append(part["data"])
             return b"".join(chunks)
         audio=asyncio.run(synth())
         if not audio: raise RuntimeError("No audio returned")
-        return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store"})
+        return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store","X-Speech-Language":lang})
     except Exception as exc:
         app.logger.warning("Edge TTS failed: %s",type(exc).__name__)
-        return jsonify(error="Cloud speech service is unavailable; the browser voice fallback will be used.",fallback="browser"),503
+        return jsonify(error="Cloud speech is unavailable. The translated text can be spoken by a matching browser voice.",fallback="browser",speech_text=speech_text,language=lang),503
 
 def response_output_text(payload):
     if isinstance(payload,dict) and isinstance(payload.get("output_text"),str):
@@ -394,15 +400,16 @@ def component_review(image_path, predictions):
     "capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
     "Do not force these into generic 'unidentified object' if a common component name is visually supported. "
     "Detector predictions (clues, not truth): "+json.dumps(predictions)[:1800]+". "
-    "Return compact labelled fields and ALWAYS include rupee amounts for every visible object, even when exact model is unknown. "
-    "Fields: OBJECT / CATEGORY; DESCRIPTION; VISIBLE COMPONENTS; VISIBLE DAMAGE (burn marks, cracks, cuts, corrosion, swelling, broken/missing parts; say none visible if none); "
-    "VISUAL CONDITION; ORIGINAL/NEW REPLACEMENT VALUE IN INDIA (give a broad typical category-average ₹ range; for a loose component say equivalent replacement-purchase value, not a fictitious original retail price); "
-    "CURRENT CONDITION-ADJUSTED RESALE VALUE (MUST give a probable average ₹ range using typical Indian second-hand prices for the likely category and clearly state assumptions); "
-    "MATERIAL RECOVERY / SCRAP VALUE (MUST give a probable ₹ range using a stated assumed weight and typical Indian scrap rates; if weight is unknown, use a small/medium/large item assumption and label it); "
-    "MOST LIKELY ESTIMATE (one central ₹ amount for resale and one for scrap); CONFIDENCE (% or low/medium/high); WHAT TO CHECK NEXT. "
-    "Do not write 'not identifiable' as a substitute for all values. If exact identity is uncertain, choose the most likely visible category (insulated cable/wire, copper wire, PCB, IC/chip, RAM, capacitor, resistor, connector, charger, adapter, battery) and give a wider low-confidence category-average range. "
-    "For a component with no resale market, give a small-part resale estimate and still estimate material recovery. For an ordinary non-electronic object, identify it and give a category-average second-hand value; mark scrap value not applicable if it is not e-waste. "
-    "Never invent exact weight, material purity, working status, hidden damage, exact brand/model, or a live buyer quote. Values are probability-based indicative estimates, not verified real-time quotes. State assumptions and that actual weight, testing, grade and local Chennai/Tamil Nadu buyer rates may change them.")
+    "Analyse each visible object separately. The YOLO predictions are clues, not truth; inspect the pixels independently and correct likely mislabels when visual evidence supports it. "
+    "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
+    "Do not call a common visible component unidentified just because it is small. If YOLO found nothing, still inspect the image and identify any visible likely object. "
+    "For EACH object, output a separate numbered report with: MOST LIKELY OBJECT / CATEGORY and alternative candidates if uncertain; DESCRIPTION and purpose; VISIBLE COMPONENTS; VISIBLE DAMAGE (burns, cracks, cuts, corrosion, swelling, broken/missing parts; say none visible if none); VISUAL CONDITION; "
+    "ORIGINAL/NEW REPLACEMENT VALUE IN INDIA in ₹ (give a typical category-average range; for a loose component call it equivalent replacement-purchase value, not fictitious original retail); "
+    "CURRENT CONDITION-ADJUSTED RESALE VALUE in ₹ (MUST give a probable average range and one central most-likely ₹ estimate, using typical Indian second-hand category prices and state assumptions); "
+    "MATERIAL RECOVERY / SCRAP VALUE in ₹ (MUST give a probable range and central most-likely ₹ estimate; state assumed small/medium/large size and approximate assumed weight when actual weight is unknown); "
+    "CONFIDENCE and WHAT TO CHECK NEXT. "
+    "Never omit rupee estimates because exact model, weight, brand or material grade is unknown. Use a wider low-confidence category-average range instead. For tiny components with negligible resale, give ₹0–small-part resale estimate and still estimate scrap/material recovery. For non-electronic objects, give likely second-hand value and mark e-waste scrap value not applicable. "
+    "Do not invent exact weight, purity, working status, hidden damage, exact brand/model or live buyer quotes. All values are probability-based indicative estimates, not live verified prices. State assumptions and that physical testing, actual weight, grade and current local Chennai/Tamil Nadu recycler rates may change them. If several objects are visible, do not combine their values into one total unless you also show each object's separate estimate.\n"
     contents=[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/jpeg","data":encoded}}]}]
     try:
         answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1000)
