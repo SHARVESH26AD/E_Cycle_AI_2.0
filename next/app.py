@@ -204,6 +204,55 @@ def roboflow_infer(image_path):
         )
     return _ROBOFLOW_CLIENT.infer(image_path,model_id=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43"))
 
+def roboflow_ensemble(image_path):
+    """Optional multi-model consensus. Configure comma-separated Roboflow model IDs with matching class taxonomies."""
+    primary=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43").strip()
+    model_ids=[x.strip() for x in os.getenv("ROBOFLOW_MODEL_IDS",primary).split(",") if x.strip()]
+    model_ids=list(dict.fromkeys(model_ids))
+    if len(model_ids)<=1:
+        return roboflow_infer(image_path),False
+    global _ROBOFLOW_CLIENT
+    key=(os.getenv("ROBOFLOW_API_KEY") or "").strip()
+    if not key: raise RuntimeError("ROBOFLOW_API_KEY is not configured.")
+    if _ROBOFLOW_CLIENT is None:
+        from inference_sdk import InferenceHTTPClient
+        _ROBOFLOW_CLIENT=InferenceHTTPClient(api_url="https://serverless.roboflow.com",api_key=key)
+    outputs=[]
+    for model_id in model_ids[:4]:
+        raw=_ROBOFLOW_CLIENT.infer(image_path,model_id=model_id)
+        for item in roboflow_predictions(raw):
+            item["source_model"]=model_id
+            outputs.append(item)
+    # A detection is trusted only when at least two independent models agree
+    # on the class and substantially overlapping location.
+    def iou(a,b):
+        x1=max(a[0],b[0]); y1=max(a[1],b[1]); x2=min(a[2],b[2]); y2=min(a[3],b[3])
+        inter=max(0,x2-x1)*max(0,y2-y1)
+        aa=max(0,a[2]-a[0])*max(0,a[3]-a[1]); bb=max(0,b[2]-b[0])*max(0,b[3]-b[1])
+        return inter/max(1e-9,aa+bb-inter)
+    groups=[]
+    for item in sorted(outputs,key=lambda x:x["confidence"],reverse=True):
+        match=None
+        for group in groups:
+            if group[0]["name"]==item["name"] and iou(group[0]["box"],item["box"])>=0.35 and all(x["source_model"]!=item["source_model"] for x in group):
+                match=group; break
+        if match is None: groups.append([item])
+        else: match.append(item)
+    result=[]
+    for group in groups:
+        votes=len({x["source_model"] for x in group})
+        best=max(group,key=lambda x:x["confidence"]).copy()
+        if votes<2:
+            best["name"]="Unverified object"
+            best["verified"]=False
+            best["candidate_labels"]=sorted({x["name"] for x in group})
+        else:
+            best["verified"]=True
+            best["model_votes"]=votes
+            best["box"]=[round(sum(x["box"][i] for x in group)/len(group),2) for i in range(4)]
+        result.append(best)
+    return {"predictions":result},True
+
 def roboflow_predictions(raw):
     items=[]
     for p in raw.get("predictions",[]):
@@ -242,11 +291,12 @@ def track():
     if "image" not in request.files: return jsonify(error="No camera frame received."),400
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f: request.files["image"].save(f.name); path=f.name
     try:
-        raw=roboflow_infer(path)
+        raw,ensemble_used=roboflow_ensemble(path)
         items=assign_track_ids(roboflow_predictions(raw))
-        app.logger.warning("Roboflow live frame OK: detections=%d labels=%s track_ids=%s",len(items),[p["name"] for p in items],[p["track_id"] for p in items])
-        return jsonify(provider="roboflow-hosted",predictions=items,tracking=True,
-                       tracking_method="IoU association across successive hosted-model frames")
+        app.logger.warning("Roboflow live frame OK: ensemble=%s detections=%d labels=%s track_ids=%s",ensemble_used,len(items),[p["name"] for p in items],[p["track_id"] for p in items])
+        return jsonify(provider="roboflow-hosted",predictions=items,tracking=True,ensemble=ensemble_used,
+                       tracking_method="IoU association across successive hosted-model frames",
+                       verification="Two-model class-and-location consensus" if ensemble_used else "Single-model prediction; not independently verified")
     except Exception as exc:
         app.logger.exception("Roboflow live inference failed (%s)",type(exc).__name__)
         return jsonify(error="Roboflow live inference failed. Check the API key, model access and provider limits."),502
