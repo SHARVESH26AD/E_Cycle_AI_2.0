@@ -548,18 +548,17 @@ def component_review(image_path, predictions):
     "RECOVERY DECISION (likely REUSABLE, RECYCLABLE, or NOT RECOVERABLE only with visible evidence; otherwise likely recyclable pending inspection); "
     "Do not provide a third competing price. Use only BEFORE DAMAGE VALUE and AFTER DAMAGE VALUE; after-damage value should reflect likely recoverable/resale value. "
     "CONFIDENCE and WHAT TO CHECK NEXT. "
-    "Never omit rupee estimates because exact model, weight, brand or material grade is unknown. Use a wider low-confidence category-average range instead. For tiny components with negligible resale, give ₹0–small-part resale estimate and still estimate scrap/material recovery. For non-electronic objects, give likely second-hand value and mark e-waste scrap value not applicable. "
+    "Never omit the two rupee estimates because exact model, weight, brand or material grade is unknown. Use a wider low-confidence category-average range instead. For tiny components use small-part category estimates. For non-electronic objects give a likely second-hand before/after estimate and mark e-waste recovery as not applicable in the decision field. "
     "Do not invent exact weight, purity, working status, hidden damage, exact brand/model or live buyer quotes. All values are probability-based indicative estimates, not live verified prices. State assumptions and that physical testing, actual weight, grade and current local Chennai/Tamil Nadu recycler rates may change them. If several objects are visible, do not combine their values into one total unless you also show each object's separate estimate.\n")
     contents=[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/jpeg","data":encoded}}]}]
     try:
-        try:
-            if (os.getenv("GEMINI_API_KEY") or "").strip():
-                answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1800)
-            else:
-                raise RuntimeError("Primary AI key not configured")
-        except Exception as primary_exc:
-            app.logger.warning("Primary visual AI unavailable: %s",type(primary_exc).__name__)
-            answer,model=groq_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1800)
+        if (os.getenv("GROQ_API_KEY") or "").strip():
+            try:
+                answer,model=groq_generate(contents,"You are E BOT's fast e-waste visual inspection specialist. Return concise labelled key-value fields.",1400)
+                return answer
+            except Exception as groq_exc:
+                app.logger.warning("Fast backup visual AI unavailable: %s",type(groq_exc).__name__)
+        answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Return concise labelled key-value fields.",1400)
         return answer
     except Exception as exc:
         app.logger.warning("Visual AI providers unavailable; using YOLO category fallback: %s",type(exc).__name__)
