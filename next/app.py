@@ -157,7 +157,10 @@ def chat():
             app.logger.warning("OpenAI Responses API returned HTTP %s",r.status_code)
             return jsonify(error="OpenAI could not complete the request. Check API billing, key permissions and model access."),502
         reply=response_output_text(r.json())
-        if not reply: return jsonify(error="The AI returned an empty response. Please try again."),502
+        if not reply:
+            app.logger.warning("OpenAI chat returned HTTP 200 but empty output; model=%s",model)
+            return jsonify(error="The AI returned an empty response. Please try again."),502
+        app.logger.warning("OpenAI chat succeeded; model=%s",model)
         return jsonify(reply=reply,model=model,provider="openai")
     except requests.Timeout: return jsonify(error="The AI took too long. Please try again."),504
     except Exception:
@@ -222,7 +225,7 @@ def track():
     try:
         raw=roboflow_infer(path)
         items=assign_track_ids(roboflow_predictions(raw))
-        app.logger.info("Roboflow live frame: detections=%d labels=%s track_ids=%s",len(items),[p["name"] for p in items],[p["track_id"] for p in items])
+        app.logger.warning("Roboflow live frame OK: detections=%d labels=%s track_ids=%s",len(items),[p["name"] for p in items],[p["track_id"] for p in items])
         return jsonify(provider="roboflow-hosted",predictions=items,tracking=True,
                        tracking_method="IoU association across successive hosted-model frames")
     except Exception as exc:
