@@ -213,7 +213,7 @@ def analyze():
         if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
         import requests
         model_id=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43")
-        with open(path,"rb") as f: response=requests.post(f"https://detect.roboflow.com/{model_id}",params={"api_key":key},files={"file":f},timeout=35)
+        with open(path,"rb") as f: response=requests.post(f"https://detect.roboflow.com/{model_id}",params={"api_key":key},files={"file":f},timeout=25)
         if response.status_code>=400: return jsonify(error="The detection provider could not process this image."),502
         raw=response.json()
         preds=[{"name":p.get("class","unknown"),"confidence":round(float(p.get("confidence",0)),3),"box":[p.get("x"),p.get("y"),p.get("width"),p.get("height")]} for p in raw.get("predictions",[])]
