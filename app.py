@@ -461,6 +461,16 @@ def api_chat():
     if len(message) > 8000:
         return jsonify({"error": "Please keep each message under 8,000 characters."}), 413
 
+    # Deterministic creator answer: do not leave this identity to model interpretation.
+    creator_question = re.search(
+        r"\\b(who\\s+(created|built|made|owns?|is\\s+your\\s+(boss|creator|owner))|"
+        r"who\\s+is\\s+(your\\s+)?(boss|creator|owner)|your\\s+(creator|owner|boss))\\b",
+        message,
+        re.IGNORECASE,
+    )
+    if creator_question:
+        return jsonify({"reply": "Sharvesh created me."})
+
     language = str(request.form.get("language", "auto"))[:40]
     history_raw = request.form.get("history", "[]")
     try:
