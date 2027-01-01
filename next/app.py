@@ -104,7 +104,7 @@ def speak_audio():
             speech_text=speech_text.strip()
         except Exception as exc:
             app.logger.warning("Speech translation unavailable: %s",type(exc).__name__)
-            return jsonify(error="Translation to "+language_names.get(lang,lang)+" is unavailable right now. Check the Gemini API quota and retry.",fallback="none"),503
+            return jsonify(error="Translation to "+language_names.get(lang,lang)+" is temporarily unavailable. Please retry shortly.",fallback="none"),503
     try:
         import asyncio, edge_tts
         async def synth():
@@ -137,7 +137,7 @@ def gemini_generate(contents, system_instruction, max_output_tokens=1100):
         raise RuntimeError("Gemini API key is not configured.")
     import requests
     primary=os.getenv("GEMINI_MODEL","gemini-3.8-flash").strip()
-    models=list(dict.fromkeys([primary]+[x.strip() for x in os.getenv("GEMINI_FALLBACK_MODELS","gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.8-flash").split(",") if x.strip()]))
+    models=list(dict.fromkeys([primary,"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.5-flash"]+[x.strip() for x in os.getenv("GEMINI_FALLBACK_MODELS","").split(",") if x.strip()]))
     body={"system_instruction":{"parts":[{"text":system_instruction}]},
           "contents":contents,"generationConfig":{"temperature":0.45,"maxOutputTokens":max_output_tokens}}
     last_error="temporarily unavailable"
