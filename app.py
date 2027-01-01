@@ -448,8 +448,10 @@ def api_backup():
 @login_required
 def api_chat():
     """Multilingual general assistant grounded in the user's latest scan."""
-    if not os.environ.get("OPENAI_API_KEY"):
-        return jsonify({"error": "AI chat is not configured yet. Add OPENAI_API_KEY to the Render environment variables."}), 503
+    groq_key = os.environ.get("GROQ_API_KEY")
+    openai_key = os.environ.get("OPENAI_API_KEY")
+    if not groq_key and not openai_key:
+        return jsonify({"error": "AI chat is not configured. Add GROQ_API_KEY (free Groq option) or OPENAI_API_KEY in Render."}), 503
 
     payload = request.get_json(silent=True) or {}
     message = request.form.get("message") if request.form else payload.get("message", "")
@@ -517,20 +519,51 @@ def api_chat():
 
     try:
         from openai import OpenAI
-        client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], timeout=30.0, max_retries=1)
-        response = client.responses.create(
-            model=os.environ.get("OPENAI_MODEL", "gpt-6.3-astra"),
-            instructions=instructions,
-            input=safe_history + [{"role": "user", "content": content}],
-            max_output_tokens=700,
-            store=False,
-        )
-        reply = (response.output_text or "").strip()
+        if groq_key:
+            # Groq's OpenAI-compatible endpoint provides a no-cost, rate-limited model option.
+            client = OpenAI(
+                api_key=groq_key,
+                base_url="https://api.groq.com/openai/v1",
+                timeout=30.0,
+                max_retries=1,
+            )
+            groq_content = []
+            for part in content:
+                if part.get("type") == "input_text":
+                    groq_content.append({"type": "text", "text": part.get("text", "")})
+                elif part.get("type") == "input_image":
+                    groq_content.append({"type": "image_url", "image_url": {"url": part.get("image_url", "")}})
+            messages = [{"role": "system", "content": instructions}] + safe_history + [
+                {"role": "user", "content": groq_content}
+            ]
+            response = client.chat.completions.create(
+                model=os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b"),
+                messages=messages,
+                max_completion_tokens=700,
+                temperature=0.7,
+                reasoning_effort="none",
+            )
+            reply = response.choices[0].message.content or ""
+            if isinstance(reply, list):
+                reply = "".join(part.get("text", "") for part in reply if isinstance(part, dict))
+            reply = str(reply).strip()
+        else:
+            client = OpenAI(api_key=openai_key, timeout=30.0, max_retries=1)
+            response = client.responses.create(
+                model=os.environ.get("OPENAI_MODEL", "gpt-6.3-astra"),
+                instructions=instructions,
+                input=safe_history + [{"role": "user", "content": content}],
+                max_output_tokens=700,
+                store=False,
+            )
+            reply = (response.output_text or "").strip()
         if not reply:
             reply = "I couldn't form a useful answer just now. Please try asking in another way."
         return jsonify({"reply": reply})
     except Exception as exc:
-        app.logger.exception("OpenAI chat request failed")
+        app.logger.exception("AI chat request failed")
+        if "no credits remaining" in str(exc).lower() or "insufficient_quota" in str(exc).lower():
+            return jsonify({"error": "The OpenAI API account has no available credits. Add a GROQ_API_KEY in Render to use the free-tier AI option, or add OpenAI API credits."}), 503
         return jsonify({"error": "The AI service is temporarily unavailable. Please try again shortly."}), 502
 
 
@@ -540,6 +573,8 @@ def health():
         "status": "ok",
         "model_configured": bool(os.environ.get("ROBOFLOW_API_KEY")) or MODEL_PATH.exists(),
         "roboflow_model_id": os.environ.get("ROBOFLOW_MODEL_ID", "e-waste-dataset-r0ojc/43"),
+        "ai_chat_configured": bool(os.environ.get("GROQ_API_KEY") or os.environ.get("OPENAI_API_KEY")),
+        "ai_provider": "groq" if os.environ.get("GROQ_API_KEY") else "openai" if os.environ.get("OPENAI_API_KEY") else "not_configured",
     })
 
 
