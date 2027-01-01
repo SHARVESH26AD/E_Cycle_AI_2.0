@@ -125,7 +125,7 @@ def chat():
     if len(message)>7000: return jsonify(error="Message is too long."),413
     if re.search(r"\b(who\s+(created|built|made|owns?|is\s+your\s+(boss|creator|owner))|who\s+is\s+(your\s+)?(boss|creator|owner)|your\s+(creator|owner|boss))\b",message,re.I):
         return jsonify(reply="Sharvesh created me.",model="identity")
-    key=os.getenv("OPENAI_API_KEY")
+    key=(os.getenv("OPENAI_API_KEY") or "").strip()
     if not key: return jsonify(error="ChatGPT-powered AI is not connected yet. Add OPENAI_API_KEY to the Render environment."),503
     language=data.get("language","Auto")
     history=data.get("history",[])[:16]
@@ -170,7 +170,7 @@ _ROBOFLOW_CLIENT=None
 
 def roboflow_infer(image_path):
     global _ROBOFLOW_CLIENT
-    key=os.getenv("ROBOFLOW_API_KEY")
+    key=(os.getenv("ROBOFLOW_API_KEY") or "").strip()
     if not key: raise RuntimeError("ROBOFLOW_API_KEY is not configured on Render.")
     if _ROBOFLOW_CLIENT is None:
         from inference_sdk import InferenceHTTPClient, InferenceConfiguration
@@ -221,7 +221,7 @@ def track():
         return jsonify(provider="roboflow-hosted",predictions=items,tracking=True,
                        tracking_method="IoU association across successive hosted-model frames")
     except Exception as exc:
-        app.logger.warning("Roboflow live inference failed: %s",type(exc).__name__)
+        app.logger.exception("Roboflow live inference failed (%s)",type(exc).__name__)
         return jsonify(error="Roboflow live inference failed. Check the API key, model access and provider limits."),502
     finally:
         try: os.unlink(path)
