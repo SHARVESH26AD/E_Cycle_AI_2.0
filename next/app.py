@@ -98,9 +98,11 @@ def speak_audio():
     needs_translation=(lang not in ("Auto","English") and (not pattern or not re.search(pattern,text)))
     if needs_translation:
         try:
-            speech_text,_=gemini_generate(
-                [{"role":"user","parts":[{"text":"Translate the following assistant response naturally and faithfully into "+language_names.get(lang,lang)+". Preserve all numbers, ₹ amounts, names, units and meaning. Output only the translation, with no notes.\n\n"+text}]}],
-                "You are a professional multilingual speech translator. Do not summarize or add facts.",700)
+            translation_contents=[{"role":"user","parts":[{"text":"Translate the following assistant response naturally and faithfully into "+language_names.get(lang,lang)+". Preserve all numbers, ₹ amounts, names, units and meaning. Output only the translation, with no notes.\n\n"+text}]}]
+            try:
+                speech_text,_=gemini_generate(translation_contents,"You are a professional multilingual speech translator. Do not summarize or add facts.",700)
+            except Exception:
+                speech_text,_=groq_generate(translation_contents,"You are a professional multilingual speech translator. Do not summarize or add facts.",700)
             speech_text=speech_text.strip()
         except Exception as exc:
             app.logger.warning("Speech translation unavailable: %s",type(exc).__name__)
