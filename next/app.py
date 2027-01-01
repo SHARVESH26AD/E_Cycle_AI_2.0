@@ -216,7 +216,8 @@ def groq_generate(contents, system_instruction, max_output_tokens=1200):
                 parts.append({"type":"image_url","image_url":{"url":"data:"+mime+";base64,"+inline["data"]}})
         content=parts if len(parts)>1 or (parts and parts[0].get("type")=="image_url") else (parts[0]["text"] if parts else "")
         messages.append({"role":role,"content":content})
-    model=os.getenv("GROQ_MODEL","qwen/qwen3.8-27b").strip()
+    has_image=any(bool(part.get("inline_data") or part.get("inlineData")) for item in contents for part in item.get("parts",[]))
+    model=os.getenv("GROQ_VISION_MODEL" if has_image else "GROQ_MODEL","qwen/qwen3.8-27b").strip()
     response=requests.post("https://api.groq.com/openai/v1/chat/completions",
         headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
         json={"model":model,"messages":messages,"temperature":0.25,"max_completion_tokens":max_output_tokens,"reasoning_effort":"none"},
