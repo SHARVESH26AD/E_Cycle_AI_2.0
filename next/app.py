@@ -1,0 +1,142 @@
+import os, re, json, base64, sqlite3, tempfile, time
+from pathlib import Path
+from functools import wraps
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g
+from werkzeug.security import generate_password_hash, check_password_hash
+
+BASE=Path(__file__).resolve().parent
+DB=Path(os.getenv("DATABASE_PATH", str(BASE/"ecycle.db")))
+app=Flask(__name__)
+app.secret_key=os.getenv("ECYCLE_SECRET_KEY","development-only-change-me")
+app.config["MAX_CONTENT_LENGTH"]=18*1024*1024
+
+def db():
+    if "db" not in g:
+        DB.parent.mkdir(parents=True,exist_ok=True)
+        g.db=sqlite3.connect(DB)
+        g.db.row_factory=sqlite3.Row
+    return g.db
+
+@app.teardown_appcontext
+def close_db(_):
+    conn=g.pop("db",None)
+    if conn: conn.close()
+
+def init_db():
+    with app.app_context():
+        db().execute("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+        db().commit()
+init_db()
+
+def login_required(fn):
+    @wraps(fn)
+    def inner(*a,**kw):
+        if not session.get("uid"): return redirect(url_for("login"))
+        return fn(*a,**kw)
+    return inner
+
+@app.get("/health")
+def health():
+    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("GROQ_API_KEY")),roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=bool(os.getenv("MODEL_PATH") and Path(os.getenv("MODEL_PATH")).exists()))
+
+@app.get("/login")
+def login(): return render_template("auth.html",mode="login")
+@app.get("/register")
+def register(): return render_template("auth.html",mode="register")
+@app.post("/auth")
+def auth():
+    mode=request.form.get("mode","login")
+    username=request.form.get("username","").strip()
+    password=request.form.get("password","")
+    if len(username)<3 or len(password)<8: return render_template("auth.html",mode=mode,error="Use a username (3+ characters) and password (8+ characters)."),400
+    conn=db()
+    if mode=="register":
+        try:
+            cur=conn.execute("INSERT INTO users(username,password) VALUES(?,?)",(username,generate_password_hash(password)))
+            conn.commit(); session["uid"]=cur.lastrowid; session["username"]=username
+        except sqlite3.IntegrityError:
+            return render_template("auth.html",mode=mode,error="That username is already registered."),409
+    else:
+        row=conn.execute("SELECT * FROM users WHERE username=?",(username,)).fetchone()
+        if not row or not check_password_hash(row["password"],password):
+            return render_template("auth.html",mode=mode,error="Username or password is incorrect."),401
+        session["uid"]=row["id"]; session["username"]=username
+    return redirect("/")
+@app.get("/logout")
+def logout(): session.clear(); return redirect("/login")
+
+@app.get("/")
+@login_required
+def home(): return render_template("index.html",username=session.get("username",""))
+
+@app.post("/api/chat")
+@login_required
+def chat():
+    data=request.get_json(silent=True) or {}
+    message=str(data.get("message","")).strip()
+    if not message: return jsonify(error="Write a message first."),400
+    if len(message)>7000: return jsonify(error="Message is too long."),413
+    if re.search(r"\b(who\s+(created|built|made|owns?|is\s+your\s+(boss|creator|owner))|who\s+is\s+(your\s+)?(boss|creator|owner)|your\s+(creator|owner|boss))\b",message,re.I):
+        return jsonify(reply="Sharvesh created me.",model="identity")
+    key=os.getenv("GROQ_API_KEY")
+    if not key: return jsonify(error="AI chat is not connected yet. Add GROQ_API_KEY to this new Render service."),503
+    language=data.get("language","Auto")
+    history=data.get("history",[])[:16]
+    context=data.get("camera_context","")
+    system=("You are E-Cycle AI 3.0, a natural, highly capable conversational assistant. Converse like a polished general AI assistant: "
+    "understand context and follow-ups, give useful complete answers, reason carefully, explain clearly, and do not sound like a scripted FAQ. "
+    "You can help with science, studies, coding, everyday questions and e-waste. Be honest about uncertainty. Never invent camera detections, confidence values, material composition, or facts. "
+    "If asked who created/built/owns you or who your boss is, say exactly: Sharvesh created me. "
+    f"Reply in the user's selected language ({language}); if Auto, match the user's language. "
+    "For e-waste, distinguish visible evidence from assumptions; never infer hidden composition or guaranteed purity from an image.")
+    if context: system+=" Latest live camera information (only use what is actually supplied): "+str(context)[:2500]
+    messages=[{"role":"system","content":system}]
+    for item in history:
+        if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
+            messages.append({"role":item["role"],"content":item["content"][:3000]})
+    messages.append({"role":"user","content":message})
+    import requests
+    model=os.getenv("GROQ_MODEL","llama-3.3-70b-versatile")
+    try:
+        r=requests.post("https://api.groq.com/openai/v1/chat/completions",headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},json={"model":model,"messages":messages,"temperature":0.55,"max_tokens":1000},timeout=35)
+        if r.status_code>=400: return jsonify(error="AI provider error. Check the configured model and API account."),502
+        reply=r.json()["choices"][0]["message"]["content"].strip()
+        return jsonify(reply=reply,model=model)
+    except requests.Timeout: return jsonify(error="The AI took too long. Please try again."),504
+    except Exception: return jsonify(error="AI service temporarily unavailable."),502
+
+@app.post("/api/analyze")
+@login_required
+def analyze():
+    if "image" not in request.files: return jsonify(error="Choose an image or capture a frame."),400
+    image=request.files["image"]
+    if not image.filename: return jsonify(error="No image selected."),400
+    suffix=Path(image.filename).suffix or ".jpg"
+    with tempfile.NamedTemporaryFile(suffix=suffix,delete=False) as f: image.save(f.name); path=f.name
+    try:
+        model_path=os.getenv("MODEL_PATH","")
+        if model_path and Path(model_path).exists():
+            from ultralytics import YOLO
+            model=YOLO(model_path)
+            results=model(path,conf=float(os.getenv("YOLO_CONF","0.25")),imgsz=int(os.getenv("YOLO_IMGSZ","640")),verbose=False)
+            predictions=[]
+            for result in results:
+                for box in result.boxes:
+                    cls=int(box.cls[0]); predictions.append({"name":model.names.get(cls,str(cls)),"confidence":round(float(box.conf[0]),3),"box":[round(float(x),3) for x in box.xyxy[0].tolist()]})
+            return jsonify(provider="local-yolo",predictions=predictions,notice="Visible-object model output only. Material and safety claims require verified evidence.")
+        key=os.getenv("ROBOFLOW_API_KEY")
+        if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
+        import requests
+        model_id=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43")
+        with open(path,"rb") as f: response=requests.post(f"https://detect.roboflow.com/{model_id}",params={"api_key":key},files={"file":f},timeout=35)
+        if response.status_code>=400: return jsonify(error="The detection provider could not process this image."),502
+        raw=response.json()
+        preds=[{"name":p.get("class","unknown"),"confidence":round(float(p.get("confidence",0)),3),"box":[p.get("x"),p.get("y"),p.get("width"),p.get("height")]} for p in raw.get("predictions",[])]
+        return jsonify(provider="roboflow",predictions=preds,notice="Model predictions are not proof of material composition or safety.")
+    except Exception:
+        return jsonify(error="Image analysis failed. Try a clearer, well-lit image."),500
+    finally:
+        try: os.unlink(path)
+        except OSError: pass
+
+if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.getenv("PORT",5000)))
