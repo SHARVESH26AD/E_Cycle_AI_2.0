@@ -20,7 +20,7 @@ async function speak(text){
  if(!speakReplies||!text)return;
  window.speechSynthesis?.cancel();
  if(currentAudio){currentAudio.pause();currentAudio=null}
- const lang=$('language').value,locale=detectVoiceLanguage(text,lang);
+ const selectedSpeech=$('speechLanguage')?.value||'Follow reply';const lang=selectedSpeech==='Follow reply'?$('language').value:selectedSpeech;const locale=detectVoiceLanguage(text,lang);
  let speechText=text;
  try{
   const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:lang})});
@@ -117,8 +117,8 @@ async function trackFrame(){
  }catch(e){$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='TRACKING INTERRUPTED';$('liveStatus').textContent='Live tracking request failed: '+(e?.message||'network or server error')+'. Check the connection and try again.'}
  finally{trackingBusy=false;$('video').parentElement.classList.remove('scanning')}
 }
-const savedLanguage=localStorage.getItem('ecycle-language')||'Auto';const savedSpeak=localStorage.getItem('ecycle-speak')!=='false';speakReplies=savedSpeak;if($('language'))$('language').value=savedLanguage;if($('defaultLanguage'))$('defaultLanguage').value=savedLanguage;if($('settingsSpeak'))$('settingsSpeak').checked=savedSpeak;
-$('saveSettings').addEventListener('click',()=>{const language=$('defaultLanguage').value;localStorage.setItem('ecycle-language',language);localStorage.setItem('ecycle-speak',String($('settingsSpeak').checked));$('language').value=language;speakReplies=$('settingsSpeak').checked;$('settingsSaved').textContent='Preferences saved on this device.'});
+const savedLanguage=localStorage.getItem('ecycle-language')||'Auto';const savedSpeechLanguage=localStorage.getItem('ecycle-speech-language')||'Follow reply';const savedSpeak=localStorage.getItem('ecycle-speak')!=='false';speakReplies=savedSpeak;if($('language'))$('language').value=savedLanguage;if($('defaultLanguage'))$('defaultLanguage').value=savedLanguage;if($('speechLanguage'))$('speechLanguage').value=savedSpeechLanguage;if($('defaultSpeechLanguage'))$('defaultSpeechLanguage').value=savedSpeechLanguage;if($('settingsSpeak'))$('settingsSpeak').checked=savedSpeak;
+$('saveSettings').addEventListener('click',()=>{const language=$('defaultLanguage').value;const speechLanguage=$('defaultSpeechLanguage').value;localStorage.setItem('ecycle-language',language);localStorage.setItem('ecycle-speech-language',speechLanguage);localStorage.setItem('ecycle-speak',String($('settingsSpeak').checked));$('language').value=language;$('speechLanguage').value=speechLanguage;speakReplies=$('settingsSpeak').checked;$('settingsSaved').textContent='Preferences saved on this device.'});
 $('clearChat').addEventListener('click',()=>{history.length=0;localStorage.removeItem('ecycle-chat-history');$('messages').innerHTML='';const w=document.createElement('div');w.className='welcome';const mark=document.createElement('div');mark.className='welcome-mark';mark.textContent='✦';const title=document.createElement('h2');title.textContent='What would you like to explore?';const desc=document.createElement('p');desc.textContent="I'm here for your questions, ideas, and e-waste analysis.";const picks=document.createElement('div');picks.className='suggestions';['How does e-waste recycling work?','Explain the components in a laptop.','Help me understand YOLO tracking.'].forEach(label=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{$('message').value=label;$('message').focus()};picks.append(b)});w.append(mark,title,desc,picks);$('messages').append(w);setRobot('A fresh conversation. What shall we explore?')});
 $('refreshHistory').addEventListener('click',loadScanHistory);
 $('settingsSpeak').addEventListener('change',e=>{speakReplies=e.target.checked});
