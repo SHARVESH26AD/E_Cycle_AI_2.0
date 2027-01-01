@@ -41,7 +41,7 @@ def login_required(fn):
 @app.get("/health")
 def health():
     model_file=Path(os.getenv("MODEL_PATH",str(BASE/"models"/"ewaste_best.pt")))
-    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("GROQ_API_KEY")),roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=model_file.exists())
+    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("GROQ_API_KEY")),roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=model_file.exists(),live_tracking=bool(os.getenv("ROBOFLOW_API_KEY")))
 
 @app.get("/login")
 def login(): return render_template("auth.html",mode="login")
@@ -147,31 +147,62 @@ def chat():
     except Exception: return jsonify(error="AI service temporarily unavailable."),502
 
 
-_TRACKER=None
-_TRACKER_PATH=None
+_TRACKER_PREVIOUS=[]
+_TRACKER_NEXT_ID=1
+
+def roboflow_infer(image_path):
+    key=os.getenv("ROBOFLOW_API_KEY")
+    if not key: raise RuntimeError("ROBOFLOW_API_KEY is not configured on Render.")
+    from inference_sdk import InferenceHTTPClient, InferenceConfiguration
+    client=InferenceHTTPClient(api_url="https://serverless.roboflow.com",api_key=key).configure(
+        InferenceConfiguration(api_key_transport="header"))
+    return client.infer(image_path,model_id=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43"))
+
+def roboflow_predictions(raw):
+    items=[]
+    for p in raw.get("predictions",[]):
+        x=float(p.get("x",0)); y=float(p.get("y",0)); w=float(p.get("width",0)); h=float(p.get("height",0))
+        items.append({"name":str(p.get("class","unknown")),"confidence":round(float(p.get("confidence",0)),3),
+                      "box":[round(x-w/2,2),round(y-h/2,2),round(x+w/2,2),round(y+h/2,2)]})
+    return items
+
+def assign_track_ids(items):
+    global _TRACKER_PREVIOUS,_TRACKER_NEXT_ID
+    def iou(a,b):
+        x1=max(a[0],b[0]); y1=max(a[1],b[1]); x2=min(a[2],b[2]); y2=min(a[3],b[3])
+        inter=max(0,x2-x1)*max(0,y2-y1)
+        aa=max(0,a[2]-a[0])*max(0,a[3]-a[1]); bb=max(0,b[2]-b[0])*max(0,b[3]-b[1])
+        return inter/max(1e-9,aa+bb-inter)
+    used=set()
+    for item in items:
+        best=None; score=0.0
+        for j,old in enumerate(_TRACKER_PREVIOUS):
+            if j in used or old["name"]!=item["name"]: continue
+            candidate=iou(item["box"],old["box"])
+            if candidate>score: best=j; score=candidate
+        if best is not None and score>=0.25:
+            item["track_id"]=_TRACKER_PREVIOUS[best]["track_id"]; used.add(best)
+        else:
+            item["track_id"]=_TRACKER_NEXT_ID; _TRACKER_NEXT_ID+=1
+    _TRACKER_PREVIOUS=[{"name":p["name"],"box":p["box"],"track_id":p["track_id"]} for p in items]
+    return items
+
 @app.post("/api/track")
 @login_required
 def track():
-    global _TRACKER,_TRACKER_PATH
-    model_path=os.getenv("MODEL_PATH",str(BASE/"models"/"ewaste_best.pt"))
-    if not model_path or not Path(model_path).exists(): return jsonify(error="Local YOLO weights are not installed; live tracking is unavailable."),503
     if "image" not in request.files: return jsonify(error="No camera frame received."),400
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f: request.files["image"].save(f.name); path=f.name
     try:
-        from ultralytics import YOLO
-        if _TRACKER is None or _TRACKER_PATH!=model_path: _TRACKER=YOLO(model_path); _TRACKER_PATH=model_path
-        results=_TRACKER.track(path,persist=True,conf=float(os.getenv("YOLO_CONF","0.25")),imgsz=int(os.getenv("YOLO_IMGSZ","640")),verbose=False)
-        items=[]
-        for result in results:
-            for box in result.boxes:
-                cls=int(box.cls[0]); tid=int(box.id[0]) if box.id is not None else None
-                items.append({"name":_TRACKER.names.get(cls,str(cls)),"confidence":round(float(box.conf[0]),3),"track_id":tid,"box":[round(float(x),2) for x in box.xyxy[0].tolist()]})
-        return jsonify(provider="ultralytics-track",predictions=items,tracking=True)
-    except Exception: return jsonify(error="YOLO tracking failed for this frame."),500
+        raw=roboflow_infer(path)
+        items=assign_track_ids(roboflow_predictions(raw))
+        return jsonify(provider="roboflow-hosted",predictions=items,tracking=True,
+                       tracking_method="IoU association across successive hosted-model frames")
+    except Exception as exc:
+        app.logger.warning("Roboflow live inference failed: %s",type(exc).__name__)
+        return jsonify(error="Roboflow live inference failed. Check the API key, model access and provider limits."),502
     finally:
         try: os.unlink(path)
         except OSError: pass
-
 
 def component_review(image_path, predictions):
     """Optional vision-model review; observations only, never a recycler quote."""
@@ -229,12 +260,8 @@ def analyze():
             return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice,component_insights=components,recovery_value=None)
         key=os.getenv("ROBOFLOW_API_KEY")
         if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
-        import requests
-        model_id=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43")
-        with open(path,"rb") as f: response=requests.post(f"https://detect.roboflow.com/{model_id}",params={"api_key":key},files={"file":f},timeout=25)
-        if response.status_code>=400: return jsonify(error="The detection provider could not process this image."),502
-        raw=response.json()
-        preds=[{"name":p.get("class","unknown"),"confidence":round(float(p.get("confidence",0)),3),"box":[p.get("x"),p.get("y"),p.get("width"),p.get("height")]} for p in raw.get("predictions",[])]
+        raw=roboflow_infer(path)
+        preds=roboflow_predictions(raw)
         notice="Model predictions are not proof of material composition or safety."
         save_scan("roboflow",preds,quality,notice)
         components=component_review(path,preds)
