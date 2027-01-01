@@ -12,7 +12,7 @@ A separate, new E-Cycle AI web application. Flask backend, responsive dark UI, a
 ## Required environment variables
 - `ECYCLE_SECRET_KEY`: strong random session secret.
 - `GROQ_API_KEY`: enables conversational AI.
-- `GROQ_MODEL`: optional; defaults to `llama-3.3-70b-versatile`.
+- `GROQ_MODEL`: optional; defaults to `qwen/qwen3.8-27b`.
 - `ROBOFLOW_API_KEY`: optional hosted still-image inference.
 - `ROBOFLOW_MODEL_ID`: optional; defaults to `e-waste-dataset-r0ojc/43`.
 - `MODEL_PATH`: optional filesystem path to a trained Ultralytics YOLO .pt file.
