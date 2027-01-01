@@ -97,16 +97,29 @@ def speak_audio():
     pattern=script_patterns.get(lang)
     needs_translation=(lang not in ("Auto","English") and (not pattern or not re.search(pattern,text)))
     if needs_translation:
-        try:
-            translation_contents=[{"role":"user","parts":[{"text":"Translate the following assistant response naturally and faithfully into "+language_names.get(lang,lang)+". Preserve all numbers, ₹ amounts, names, units and meaning. Output only the translation, with no notes.\n\n"+text}]}]
+        translated=False
+        translation_contents=[{"role":"user","parts":[{"text":"Translate this response naturally and faithfully into "+language_names.get(lang,lang)+". Preserve every number, ₹ amount, name and meaning. Output only the translation.\\n\\n"+text}]}]
+        if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
-                speech_text,_=gemini_generate(translation_contents,"You are a professional multilingual speech translator. Do not summarize or add facts.",700)
-            except Exception:
-                speech_text,_=groq_generate(translation_contents,"You are a professional multilingual speech translator. Do not summarize or add facts.",700)
-            speech_text=speech_text.strip()
-        except Exception as exc:
-            app.logger.warning("Speech translation unavailable: %s",type(exc).__name__)
-            return jsonify(error="Translation to "+language_names.get(lang,lang)+" is temporarily unavailable. Please retry shortly.",fallback="none"),503
+                speech_text,_=groq_generate(translation_contents,"You are a precise multilingual translator.",500)
+                translated=bool(speech_text.strip())
+            except Exception as exc: app.logger.warning("Groq speech translation failed: %s",type(exc).__name__)
+        if not translated and (os.getenv("GEMINI_API_KEY") or "").strip():
+            try:
+                speech_text,_=gemini_generate(translation_contents,"You are a precise multilingual translator.",500)
+                translated=bool(speech_text.strip())
+            except Exception as exc: app.logger.warning("Gemini speech translation failed: %s",type(exc).__name__)
+        if not translated:
+            try:
+                import requests
+                codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
+                tr=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":codes.get(lang,"en"),"dt":"t","q":text[:4500]},timeout=(4,9))
+                tr.raise_for_status()
+                speech_text="".join(part[0] for part in tr.json()[0] if part and part[0])
+                translated=bool(speech_text.strip())
+            except Exception as exc: app.logger.warning("Public translation fallback failed: %s",type(exc).__name__)
+        if not translated:
+            return jsonify(error="Translation providers are temporarily unavailable.",fallback="browser",speech_text=text,language=lang),503
     try:
         import asyncio, edge_tts
         async def synth():
@@ -139,13 +152,13 @@ def gemini_generate(contents, system_instruction, max_output_tokens=1100):
         raise RuntimeError("Gemini API key is not configured.")
     import requests
     primary=os.getenv("GEMINI_MODEL","gemini-3.8-flash").strip()
-    models=list(dict.fromkeys([primary,"gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.5-flash"]+[x.strip() for x in os.getenv("GEMINI_FALLBACK_MODELS","").split(",") if x.strip()]))
+    models=list(dict.fromkeys([primary,"gemini-3.5-flash-lite"]))
     body={"system_instruction":{"parts":[{"text":system_instruction}]},
           "contents":contents,"generationConfig":{"temperature":0.45,"maxOutputTokens":max_output_tokens}}
     last_error="temporarily unavailable"
     for model in models:
         url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent"
-        for attempt in range(3):
+        for attempt in range(1):
             try:
                 response=requests.post(url,headers={"x-goog-api-key":key,"Content-Type":"application/json"},json=body,timeout=(12,38))
             except requests.RequestException as exc:
@@ -206,7 +219,7 @@ def groq_generate(contents, system_instruction, max_output_tokens=1200):
     model=os.getenv("GROQ_MODEL","qwen/qwen3.8-27b").strip()
     response=requests.post("https://api.groq.com/openai/v1/chat/completions",
         headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
-        json={"model":model,"messages":messages,"temperature":0.35,"max_tokens":max_output_tokens},
+        json={"model":model,"messages":messages,"temperature":0.25,"max_completion_tokens":max_output_tokens,"reasoning_effort":"none"},
         timeout=(12,55))
     if response.status_code>=400: raise RuntimeError("Backup AI request failed (HTTP %s)." % response.status_code)
     payload=response.json()
@@ -269,16 +282,14 @@ def chat():
             parts.append({"inline_data":{"mime_type":mime,"data":encoded}})
     contents.append({"role":"user","parts":parts})
     try:
-        try:
-            if not (os.getenv("GEMINI_API_KEY") or "").strip(): raise RuntimeError("Primary AI key not configured")
-            reply,model=gemini_generate(contents,instructions,1200)
-            return jsonify(reply=reply,model=model,provider="gemini")
-        except Exception as primary_exc:
-            app.logger.warning("Primary chat AI unavailable: %s",type(primary_exc).__name__)
-            if (os.getenv("GROQ_API_KEY") or "").strip():
-                reply,model=groq_generate(contents,instructions,1200)
+        if (os.getenv("GROQ_API_KEY") or "").strip():
+            try:
+                reply,model=groq_generate(contents,instructions,900)
                 return jsonify(reply=reply,model=model,provider="groq")
-            raise
+            except Exception as groq_exc:
+                app.logger.warning("Fast backup chat AI unavailable: %s",type(groq_exc).__name__)
+        reply,model=gemini_generate(contents,instructions,900)
+        return jsonify(reply=reply,model=model,provider="gemini")
     except Exception as exc:
         app.logger.warning("All hosted chat AI providers unavailable; serving local guidance: %s",type(exc).__name__)
         return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="AI service temporarily unavailable; this is built-in guidance, not a generated AI answer.")
@@ -530,7 +541,7 @@ def component_review(image_path, predictions):
     """Multimodal Gemini visual review; no OpenAI calls."""
     if not (os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY") or "").strip(): return None
     with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
-    prompt=("Inspect this image independently of the detector. Identify the visible object as specifically as the pixels support. "
+    prompt=("Inspect this image independently of the detector. Identify the visible object as specifically as the pixels support. Return concise labelled key-value lines, not essay paragraphs. "
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, "
     "capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
     "Do not force these into generic 'unidentified object' if a common component name is visually supported. "
@@ -538,10 +549,10 @@ def component_review(image_path, predictions):
     "Analyse each visible object separately. The YOLO predictions are clues, not truth; inspect the pixels independently and correct likely mislabels when visual evidence supports it. "
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
     "Do not call a common visible component unidentified just because it is small. If YOLO found nothing, still inspect the image and identify any visible likely object. "
-    "For EACH object, output a separate numbered report with: MOST LIKELY OBJECT / CATEGORY and alternative candidates if uncertain; DESCRIPTION and purpose; VISIBLE COMPONENTS; VISIBLE DAMAGE (burns, cracks, cuts, corrosion, swelling, broken/missing parts; say none visible if none); VISUAL CONDITION; "
-    "ORIGINAL/NEW REPLACEMENT VALUE IN INDIA in ₹ (give a typical category-average range; for a loose component call it equivalent replacement-purchase value, not fictitious original retail); "
-    "CURRENT CONDITION-ADJUSTED RESALE VALUE in ₹ (MUST give a probable average range and one central most-likely ₹ estimate, using typical Indian second-hand category prices and state assumptions); "
-    "MATERIAL RECOVERY / SCRAP VALUE in ₹ (MUST give a probable range and central most-likely ₹ estimate; state assumed small/medium/large size and approximate assumed weight when actual weight is unknown); "
+    "For EACH object, output a separate numbered report with: MOST LIKELY OBJECT / CATEGORY and alternative candidates if uncertain; DESCRIPTION and purpose; VISIBLE COMPONENTS; VISIBLE DAMAGE (burns, cracks, cuts, corrosion, swelling, broken/missing parts; if none visible say no obvious visible damage); DAMAGE LOCATION (specific image region such as upper-left casing, lower edge, connector side, centre PCB; if none say no damaged region visible); VISUAL CONDITION; "
+    "BEFORE DAMAGE VALUE IN INDIA in ₹ (typical intact-condition estimate/range); AFTER DAMAGE VALUE IN INDIA in ₹ (current condition-adjusted resale/recovery estimate/range factoring visible damage); "
+    "RECOVERY DECISION (likely REUSABLE, RECYCLABLE, or NOT RECOVERABLE only with visible evidence; otherwise likely recyclable pending inspection); "
+    "Do not provide a third competing price. Use only BEFORE DAMAGE VALUE and AFTER DAMAGE VALUE; after-damage value should reflect likely recoverable/resale value. "
     "CONFIDENCE and WHAT TO CHECK NEXT. "
     "Never omit rupee estimates because exact model, weight, brand or material grade is unknown. Use a wider low-confidence category-average range instead. For tiny components with negligible resale, give ₹0–small-part resale estimate and still estimate scrap/material recovery. For non-electronic objects, give likely second-hand value and mark e-waste scrap value not applicable. "
     "Do not invent exact weight, purity, working status, hidden damage, exact brand/model or live buyer quotes. All values are probability-based indicative estimates, not live verified prices. State assumptions and that physical testing, actual weight, grade and current local Chennai/Tamil Nadu recycler rates may change them. If several objects are visible, do not combine their values into one total unless you also show each object's separate estimate.\n")
