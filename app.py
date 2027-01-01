@@ -463,8 +463,8 @@ def api_chat():
 
     # Deterministic creator answer: do not leave this identity to model interpretation.
     creator_question = re.search(
-        r"\\b(who\\s+(created|built|made|owns?|is\\s+your\\s+(boss|creator|owner))|"
-        r"who\\s+is\\s+(your\\s+)?(boss|creator|owner)|your\\s+(creator|owner|boss))\\b",
+        r"\b(who\s+(created|built|made|owns?|is\s+your\s+(boss|creator|owner))|"
+        r"who\s+is\s+(your\s+)?(boss|creator|owner)|your\s+(creator|owner|boss))\b",
         message,
         re.IGNORECASE,
     )
