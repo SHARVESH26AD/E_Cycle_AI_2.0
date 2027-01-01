@@ -27,6 +27,7 @@ def close_db(_):
 def init_db():
     with app.app_context():
         db().execute("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+        db().execute("CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, provider TEXT, predictions TEXT NOT NULL, quality_warnings TEXT, notice TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(user_id) REFERENCES users(id))")
         db().commit()
 init_db()
 
@@ -171,7 +172,13 @@ def track():
         try: os.unlink(path)
         except OSError: pass
 
-@app.post("/api/analyze")
+
+def save_scan(provider,predictions,quality_warnings,notice):
+    if not session.get("uid"): return
+    db().execute("INSERT INTO scans(user_id,provider,predictions,quality_warnings,notice) VALUES(?,?,?,?,?)",
+        (session["uid"],provider,json.dumps(predictions),json.dumps(quality_warnings),notice))
+    db().commit()
+\n@app.post("/api/analyze")
 @login_required
 def analyze():
     if "image" not in request.files: return jsonify(error="Choose an image or capture a frame."),400
@@ -199,7 +206,9 @@ def analyze():
             for result in results:
                 for box in result.boxes:
                     cls=int(box.cls[0]); predictions.append({"name":model.names.get(cls,str(cls)),"confidence":round(float(box.conf[0]),3),"box":[round(float(x),3) for x in box.xyxy[0].tolist()]})
-            return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice="Visible-object model output only. Material and safety claims require verified evidence.")
+            notice="Visible-object model output only. Material and safety claims require verified evidence."
+            save_scan("local-yolo",predictions,quality,notice)
+            return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice)
         key=os.getenv("ROBOFLOW_API_KEY")
         if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
         import requests
@@ -208,11 +217,32 @@ def analyze():
         if response.status_code>=400: return jsonify(error="The detection provider could not process this image."),502
         raw=response.json()
         preds=[{"name":p.get("class","unknown"),"confidence":round(float(p.get("confidence",0)),3),"box":[p.get("x"),p.get("y"),p.get("width"),p.get("height")]} for p in raw.get("predictions",[])]
-        return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice="Model predictions are not proof of material composition or safety.")
+        notice="Model predictions are not proof of material composition or safety."
+        save_scan("roboflow",preds,quality,notice)
+        return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice=notice)
     except Exception:
         return jsonify(error="Image analysis failed. Try a clearer, well-lit image."),500
     finally:
         try: os.unlink(path)
         except OSError: pass
 
-if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.getenv("PORT",5000)))
+
+@app.get("/api/history")
+@login_required
+def history_api():
+    rows=db().execute("SELECT id,provider,predictions,quality_warnings,notice,created_at FROM scans WHERE user_id=? ORDER BY id DESC LIMIT 100",(session["uid"],)).fetchall()
+    return jsonify(items=[{"id":r["id"],"provider":r["provider"],"predictions":json.loads(r["predictions"] or "[]"),"quality_warnings":json.loads(r["quality_warnings"] or "[]"),"notice":r["notice"],"created_at":r["created_at"]} for r in rows])
+
+@app.get("/api/analytics")
+@login_required
+def analytics_api():
+    rows=db().execute("SELECT predictions FROM scans WHERE user_id=?",(session["uid"],)).fetchall()
+    counts={}
+    total=0
+    for row in rows:
+        for item in json.loads(row["predictions"] or "[]"):
+            name=str(item.get("name","Unknown"))
+            counts[name]=counts.get(name,0)+1
+            total+=1
+    return jsonify(scans=len(rows),detections=total,classes=[{"name":k,"count":v} for k,v in sorted(counts.items(),key=lambda x:-x[1])],last_scan=db().execute("SELECT created_at FROM scans WHERE user_id=? ORDER BY id DESC LIMIT 1",(session["uid"],)).fetchone()["created_at"] if rows else None)
+\nif __name__=="__main__": app.run(host="0.0.0.0",port=int(os.getenv("PORT",5000)))
