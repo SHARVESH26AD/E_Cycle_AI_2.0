@@ -145,6 +145,16 @@ def analyze():
     suffix=Path(image.filename).suffix or ".jpg"
     with tempfile.NamedTemporaryFile(suffix=suffix,delete=False) as f: image.save(f.name); path=f.name
     try:
+        quality=[]
+        try:
+            import cv2
+            frame=cv2.imread(path)
+            if frame is not None:
+                gray=cv2.cvtColor(frame,cv2.COLOR_BGR2GRAY)
+                if float(gray.mean())<48: quality.append("Image is dark; improve lighting for a more reliable result.")
+                if float(cv2.Laplacian(gray,cv2.CV_64F).var())<55: quality.append("Image may be blurry; hold the camera steady and refocus.")
+                if min(frame.shape[:2])<300: quality.append("Image resolution is low; move closer or upload a higher-resolution image.")
+        except Exception: pass
         model_path=os.getenv("MODEL_PATH","")
         if model_path and Path(model_path).exists():
             from ultralytics import YOLO
@@ -154,7 +164,7 @@ def analyze():
             for result in results:
                 for box in result.boxes:
                     cls=int(box.cls[0]); predictions.append({"name":model.names.get(cls,str(cls)),"confidence":round(float(box.conf[0]),3),"box":[round(float(x),3) for x in box.xyxy[0].tolist()]})
-            return jsonify(provider="local-yolo",predictions=predictions,notice="Visible-object model output only. Material and safety claims require verified evidence.")
+            return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice="Visible-object model output only. Material and safety claims require verified evidence.")
         key=os.getenv("ROBOFLOW_API_KEY")
         if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
         import requests
@@ -163,7 +173,7 @@ def analyze():
         if response.status_code>=400: return jsonify(error="The detection provider could not process this image."),502
         raw=response.json()
         preds=[{"name":p.get("class","unknown"),"confidence":round(float(p.get("confidence",0)),3),"box":[p.get("x"),p.get("y"),p.get("width"),p.get("height")]} for p in raw.get("predictions",[])]
-        return jsonify(provider="roboflow",predictions=preds,notice="Model predictions are not proof of material composition or safety.")
+        return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice="Model predictions are not proof of material composition or safety.")
     except Exception:
         return jsonify(error="Image analysis failed. Try a clearer, well-lit image."),500
     finally:
