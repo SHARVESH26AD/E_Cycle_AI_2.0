@@ -544,7 +544,7 @@ def component_review(image_path, predictions):
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
     "Do not call a common visible component unidentified just because it is small. If YOLO found nothing, still inspect the image and identify any visible likely object. "
     "For EACH object, output a separate numbered report with: MOST LIKELY OBJECT / CATEGORY and alternative candidates if uncertain; DESCRIPTION and purpose; VISIBLE COMPONENTS; VISIBLE DAMAGE (burns, cracks, cuts, corrosion, swelling, broken/missing parts; if none visible say no obvious visible damage); DAMAGE LOCATION (specific image region such as upper-left casing, lower edge, connector side, centre PCB; if none say no damaged region visible); VISUAL CONDITION; "
-    "BEFORE DAMAGE VALUE IN INDIA in ₹ (typical intact-condition estimate/range); AFTER DAMAGE VALUE IN INDIA in ₹ (current condition-adjusted resale/recovery estimate/range factoring visible damage); "
+    "BEFORE DAMAGE VALUE: give one indicative INR range for the item in intact condition; AFTER DAMAGE VALUE: give one indicative INR range for its current visible condition and likely recovery/resale; "
     "RECOVERY DECISION (likely REUSABLE, RECYCLABLE, or NOT RECOVERABLE only with visible evidence; otherwise likely recyclable pending inspection); "
     "Do not provide a third competing price. Use only BEFORE DAMAGE VALUE and AFTER DAMAGE VALUE; after-damage value should reflect likely recoverable/resale value. "
     "CONFIDENCE and WHAT TO CHECK NEXT. "
