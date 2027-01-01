@@ -184,6 +184,34 @@ def gemini_generate(contents, system_instruction, max_output_tokens=1100):
             break
     raise RuntimeError("AI is temporarily busy. Automatic retries and backup models were tried; please retry shortly. ("+last_error+")")
 
+def groq_generate(contents, system_instruction, max_output_tokens=1200):
+    """Optional independent text+vision provider. Requires GROQ_API_KEY."""
+    key=(os.getenv("GROQ_API_KEY") or "").strip()
+    if not key: raise RuntimeError("GROQ_API_KEY is not configured.")
+    import requests
+    messages=[{"role":"system","content":system_instruction}]
+    for item in contents:
+        role="assistant" if item.get("role")=="model" else "user"
+        parts=[]
+        for part in item.get("parts",[]):
+            if isinstance(part.get("text"),str): parts.append({"type":"text","text":part["text"]})
+            inline=part.get("inline_data") or part.get("inlineData")
+            if isinstance(inline,dict) and inline.get("data"):
+                mime=inline.get("mime_type") or inline.get("mimeType") or "image/jpeg"
+                parts.append({"type":"image_url","image_url":{"url":"data:"+mime+";base64,"+inline["data"]}})
+        content=parts if len(parts)>1 or (parts and parts[0].get("type")=="image_url") else (parts[0]["text"] if parts else "")
+        messages.append({"role":role,"content":content})
+    model=os.getenv("GROQ_MODEL","qwen/qwen3.8-27b").strip()
+    response=requests.post("https://api.groq.com/openai/v1/chat/completions",
+        headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+        json={"model":model,"messages":messages,"temperature":0.35,"max_tokens":max_output_tokens},
+        timeout=(12,55))
+    if response.status_code>=400: raise RuntimeError("Backup AI request failed (HTTP %s)." % response.status_code)
+    payload=response.json()
+    answer=((payload.get("choices") or [{}])[0].get("message") or {}).get("content","")
+    if not isinstance(answer,str) or not answer.strip(): raise RuntimeError("Backup AI returned an empty response.")
+    return answer.strip(),model
+
 def local_chat_fallback(message, camera_context=""):
     """Small deterministic e-waste helper used only when the hosted LLM quota is unavailable."""
     q=(message or "").lower()
@@ -239,13 +267,18 @@ def chat():
             parts.append({"inline_data":{"mime_type":mime,"data":encoded}})
     contents.append({"role":"user","parts":parts})
     try:
-        reply,model=gemini_generate(contents,instructions,1200)
-        return jsonify(reply=reply,model=model,provider="gemini")
-    except RuntimeError as exc:
-        app.logger.warning("Gemini chat unavailable; serving local guidance: %s",type(exc).__name__)
-        return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="AI service temporarily unavailable; this is built-in guidance, not a generated AI answer.")
+        try:
+            if not (os.getenv("GEMINI_API_KEY") or "").strip(): raise RuntimeError("Primary AI key not configured")
+            reply,model=gemini_generate(contents,instructions,1200)
+            return jsonify(reply=reply,model=model,provider="gemini")
+        except Exception as primary_exc:
+            app.logger.warning("Primary chat AI unavailable: %s",type(primary_exc).__name__)
+            if (os.getenv("GROQ_API_KEY") or "").strip():
+                reply,model=groq_generate(contents,instructions,1200)
+                return jsonify(reply=reply,model=model,provider="groq")
+            raise
     except Exception as exc:
-        app.logger.exception("Gemini chat failed")
+        app.logger.warning("All hosted chat AI providers unavailable; serving local guidance: %s",type(exc).__name__)
         return jsonify(reply=local_chat_fallback(message,context),model="local-guidance",provider="local-fallback",notice="AI service temporarily unavailable; this is built-in guidance, not a generated AI answer.")
 
 
@@ -493,7 +526,7 @@ def fallback_component_report(predictions):
 
 def component_review(image_path, predictions):
     """Multimodal Gemini visual review; no OpenAI calls."""
-    if not (os.getenv("GEMINI_API_KEY") or "").strip(): return None
+    if not (os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY") or "").strip(): return None
     with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
     prompt=("Inspect this image independently of the detector. Identify the visible object as specifically as the pixels support. "
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, "
@@ -512,10 +545,17 @@ def component_review(image_path, predictions):
     "Do not invent exact weight, purity, working status, hidden damage, exact brand/model or live buyer quotes. All values are probability-based indicative estimates, not live verified prices. State assumptions and that physical testing, actual weight, grade and current local Chennai/Tamil Nadu recycler rates may change them. If several objects are visible, do not combine their values into one total unless you also show each object's separate estimate.\n")
     contents=[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/jpeg","data":encoded}}]}]
     try:
-        answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1800)
+        try:
+            if (os.getenv("GEMINI_API_KEY") or "").strip():
+                answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1800)
+            else:
+                raise RuntimeError("Primary AI key not configured")
+        except Exception as primary_exc:
+            app.logger.warning("Primary visual AI unavailable: %s",type(primary_exc).__name__)
+            answer,model=groq_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Be specific, useful and honest.",1800)
         return answer
     except Exception as exc:
-        app.logger.warning("Gemini review unavailable; using YOLO category fallback: %s",type(exc).__name__)
+        app.logger.warning("Visual AI providers unavailable; using YOLO category fallback: %s",type(exc).__name__)
         return fallback_component_report(predictions)
 
 
