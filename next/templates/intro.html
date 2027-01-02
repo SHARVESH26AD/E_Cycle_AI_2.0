@@ -6,8 +6,8 @@
 .scene{position:relative;width:min(900px,94vw);min-height:650px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:50px 20px}
 .ring{position:absolute;width:min(420px,72vw);aspect-ratio:1;border:1px solid #54dce64a;border-radius:50%;transform:rotateX(68deg);animation:ring 9s linear infinite;box-shadow:0 0 80px #32d5df12}
 .ring:before,.ring:after{content:"";position:absolute;inset:25px;border:1px solid #55e4d72a;border-radius:50%;transform:rotateY(55deg)}.ring:after{inset:55px;transform:rotateY(-65deg)}
-.logo{position:relative;width:154px;height:154px;display:grid;place-items:center;border-radius:42px;background:linear-gradient(145deg,#1b5064,#10283c 60%,#0b1d30);border:1px solid #6de9dd9c;box-shadow:0 0 70px #38d9dc36,inset 0 0 35px #70f2e71b;animation:logoIn 1s cubic-bezier(.2,.8,.2,1) both,hover 3s ease-in-out 1s infinite}
-.logo svg{width:105px;height:105px;filter:drop-shadow(0 0 14px #63f4d5)}
+.logo{position:relative;width:154px;height:154px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 32% 24%,#2d8b91,#174b64 42%,#0b2036 76%);border:1px solid #6de9dd9c;box-shadow:0 0 70px #38d9dc36,inset 0 0 35px #70f2e71b;animation:logoIn 1s cubic-bezier(.2,.8,.2,1) both,hover 3s ease-in-out 1s infinite;isolation:isolate}
+.logo:before,.logo:after{content:'';position:absolute;inset:-13px;border:2px solid #65f4df88;border-radius:50%;animation:ripple 3s ease-out infinite;z-index:-1}.logo:after{animation-delay:1.5s;border-color:#65baff66}.logo svg{width:105px;height:105px;filter:drop-shadow(0 0 14px #63f4d5)}
 h1{margin:32px 0 0;font-size:clamp(34px,7vw,62px);font-weight:900;letter-spacing:.12em}h1 span{color:#6debdc}
 .sub{margin:13px 0 0;color:#9fc1d0;font-size:12px;letter-spacing:.28em;font-weight:800}
 .quotes{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin:32px 0 30px}
@@ -15,7 +15,7 @@ h1{margin:32px 0 0;font-size:clamp(34px,7vw,62px);font-weight:900;letter-spacing
 .quote:nth-child(2){animation-delay:.15s;color:#b8dcff;border-color:#345a7a}.quote:nth-child(3){animation-delay:.3s;color:#c9f4d8;border-color:#356c61}
 .progress{width:min(290px,72vw);height:3px;border-radius:8px;background:#17364a;overflow:hidden}.progress i{display:block;width:0;height:100%;background:linear-gradient(90deg,#43b8ff,#52f0c6);box-shadow:0 0 16px #4fe6d8;animation:load 5.5s linear forwards}
 small{margin-top:14px;color:#7e9daf;letter-spacing:.14em;font-size:10px}.continue{margin-top:25px;padding:11px 22px;border:1px solid #47768a;border-radius:99px;background:#102c41;color:#e8ffff;font-weight:800;cursor:pointer}
-@keyframes ring{to{transform:rotateX(68deg) rotateZ(360deg)}}@keyframes logoIn{from{opacity:0;transform:translateY(18px) scale(.7)}to{opacity:1;transform:none}}@keyframes hover{50%{translate:0 -9px}}@keyframes rise{from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}@keyframes load{to{width:100%}}
+@keyframes ring{to{transform:rotateX(68deg) rotateZ(360deg)}}@keyframes ripple{0%{transform:scale(.78);opacity:.9}100%{transform:scale(1.8);opacity:0}}@keyframes logoIn{from{opacity:0;transform:translateY(18px) scale(.7)}to{opacity:1;transform:none}}@keyframes hover{50%{translate:0 -9px}}@keyframes rise{from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}@keyframes load{to{width:100%}}
 @media(max-width:600px){.scene{min-height:570px}.logo{width:128px;height:128px}.logo svg{width:88px;height:88px}.quotes{gap:8px}.quote{font-size:11px;padding:10px 12px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important}}
 </style></head><body><main class="scene"><div class="ring" aria-hidden="true"></div>
