@@ -500,6 +500,7 @@ def chat():
 
 _ROBOFLOW_CLIENT=None
 _TRACKERS={}
+_VISUAL_REVIEW_STATE={}
 
 
 def roboflow_infer(image_path):
