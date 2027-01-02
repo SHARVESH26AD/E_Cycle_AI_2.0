@@ -143,3 +143,16 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4fe4ee!import
 .inspection-field.price strong{font-size:17px;line-height:1.55}
 @container (max-width:520px){.inspection-fields{grid-template-columns:1fr}.inspection-field{min-height:76px;padding:15px 16px}}
 @media(max-width:760px){.detection-panel{padding-bottom:205px}.inspection-language-control{width:100%;margin-top:8px}.inspection-language-control select{max-width:100%;flex:1}.inspection-fields{grid-template-columns:1fr;gap:11px}.inspection-field{min-height:0;padding:15px 16px}.inspection-field strong{font-size:15px;line-height:1.6}.robot-companion{zoom:.58;right:-2px;bottom:-3px;opacity:.92}}
+
+/* Friendly, anatomically simple robot hands: aligned fingers and relaxed palms */
+.robot-hand{width:34px;height:28px;left:-6px;bottom:-18px;border-radius:13px 13px 12px 12px;background:linear-gradient(145deg,#c5edf7,#729eb7);border:1px solid #d8f7ff;box-shadow:0 3px 8px #07132255;animation:none!important;transform:rotate(0)!important}
+.robot-finger{top:-10px;width:6px;height:15px;border-radius:6px;background:linear-gradient(180deg,#e0f8ff,#83b6cc);border:1px solid #c8f1fc;animation:none!important;transform:none!important}
+.robot-finger:nth-child(1){left:2px;height:12px}.robot-finger:nth-child(2){left:9px;height:16px}.robot-finger:nth-child(3){left:17px;height:16px}.robot-finger:nth-child(4){left:25px;height:12px}
+.robot-thumb{left:-7px;top:7px;width:12px;height:7px;border-radius:7px;background:linear-gradient(90deg,#b8e5f2,#82b5cc);transform:rotate(-24deg)!important;animation:none!important}
+.robot-companion.gesture-wave .arm-right .robot-hand,.robot-companion.gesture-point .arm-right .robot-hand,.robot-companion.gesture-thumb .arm-right .robot-hand{transform:rotate(0)!important}
+.robot-companion.gesture-wave .arm-right .robot-finger,.robot-companion.gesture-point .arm-right .robot-finger,.robot-companion.gesture-thumb .arm-right .robot-finger{transform:none!important}
+.robot-companion .arm-left,.robot-companion .arm-right{transform-origin:top center}
+.robot-companion.gesture-wave .arm-right{animation:wave .65s ease-in-out 2 alternate}
+.robot-companion.gesture-point .arm-right{animation:robotPoint .65s ease-in-out 2 alternate}
+.robot-companion.gesture-thumb .arm-right{animation:thumbPose .65s ease-in-out 2}
+@media(max-width:760px){.detection-panel{padding-bottom:180px}.robot-companion{opacity:.88}}
