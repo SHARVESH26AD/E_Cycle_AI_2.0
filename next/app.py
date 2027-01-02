@@ -378,7 +378,7 @@ def canonical_ewaste_label(label):
         (r"\b(ram|memory|memory card|sd card)\b","RAM / memory"),
         (r"\b(hdd|hard disk|ssd|storage|flash drive|pendrive|usb drive)\b","Storage / drive"),
         (r"\b(capacitor|capacitors|resistor|resistors|diode|inductor|relay|fuse|led|transistor|component|switch|circuit breaker|voltage regulator|heatsink|heat sink|jumper wire)\b","Electronic component"),
-        (r"\b(keyboard|mouse|monitor|screen|display|laptop|notebook|desktop|computer|smart phone|smartphone|mobile|phone|tablet|router|network switch|printer|scanner|television|tv|camera|speaker|headphone|earphone|headset|remote control|microphone|webcam|mic|bulb|lamp|cfl|fluorescent|light bulb|microwave|refrigerator|fridge|washing machine|air conditioner|fan|motor|iron|kettle|toaster|blender|ups|inverter|transformer|power backup|appliance|electronic waste|e waste)\b","Electronic device / appliance"),
+        (r"\b(keyboard|mouse|monitor|screen|display|laptop|notebook|desktop|computer|smart phone|smartphone|mobile|phone|tablet|router|network switch|printer|scanner|television|tv|camera|speaker|headphone|earphone|headset|remote control|remote|microphone|webcam|mic|bulb|lamp|cfl|fluorescent|light bulb|microwave|refrigerator|fridge|washing machine|air conditioner|fan|motor|iron|kettle|toaster|blender|ups|inverter|transformer|power backup|hair dryer|blow dry machine|water heater|radio|dvd player|gaming device|appliance|electronic waste|e waste)\b","Electronic device / appliance"),
     ]
     for pattern,canonical in rules:
         if re.search(pattern,s):
@@ -406,7 +406,7 @@ def roboflow_ensemble(image_path):
     configured=os.getenv("ROBOFLOW_MODEL_IDS","").strip()
     model_ids=[primary]+([x.strip() for x in configured.split(",") if x.strip()] if configured else [])
     # Broad coverage includes appliance/accessory labels, while the component model adds small PCB parts.
-    model_ids += ["e-waste-alwua/5","e-waste-ojvb8/3","e-waste-detection-model/5"]
+    model_ids += ["e-waste-alwua/5","pcb-collect/1","e-waste-detection-model/5"]
     model_ids=list(dict.fromkeys(x for x in model_ids if x))[:4]
     global _ROBOFLOW_CLIENT
     key=(os.getenv("ROBOFLOW_API_KEY") or "").strip()
@@ -687,7 +687,7 @@ def track():
         items=assign_track_ids(raw.get("predictions",[]))
         app.logger.info("Live e-waste YOLO frame: %d e-waste detections; ensemble=%s",len(items),ensemble_used)
         return jsonify(provider="roboflow-ewaste-ensemble",predictions=items,tracking=True,
-                       specialist_models=["e-waste-dataset-r0ojc/43","e-waste-alwua/5","e-waste-ojvb8/3","e-waste-detection-model/5"],
+                       specialist_models=["e-waste-dataset-r0ojc/43","e-waste-alwua/5","pcb-collect/1","e-waste-detection-model/5"],
                        ensemble=ensemble_used,tracking_method="IoU association across e-waste specialist models",
                        verification="General person/object detections are excluded from e-waste results. Only recognised electronic-device and component labels are displayed.")
     except Exception as exc:
