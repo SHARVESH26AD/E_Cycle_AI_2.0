@@ -16,7 +16,7 @@ function detectVoiceLanguage(text,selected='Auto'){
  const browser=(navigator.language||'en-IN').toLowerCase();
  return browser.startsWith('ta')?'ta-IN':browser.startsWith('hi')?'hi-IN':browser.startsWith('te')?'te-IN':browser.startsWith('kn')?'kn-IN':browser.startsWith('ml')?'ml-IN':browser.startsWith('bn')?'bn-IN':browser.startsWith('mr')?'mr-IN':browser.startsWith('es')?'es-ES':browser.startsWith('fr')?'fr-FR':browser.startsWith('ar')?'ar-SA':browser.startsWith('zh')?'zh-CN':browser.startsWith('ja')?'ja-JP':'en-IN';
 }
-function cleanSpeechText(value){return String(value||'').replace(/!\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' ').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/^\s*[-*+]\s+/gm,'').replace(/^\s*[-*_]{3,}\s*$/gm,' ').replace(/^\s*>\s?/gm,'').replace(/\\\\([*_`#])/g,'$1').replace(/\*{1,3}|_{1,3}|~~|`{1,3}/g,'').replace(/[>#|{}\[\]<>\\^~]/g,' ').replace(/&(?:nbsp|amp|lt|gt|quot);/gi,' ').replace(/\s+/g,' ').trim();}
+function cleanSpeechText(value){return String(value||'').replace(/!\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' ').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/^\s*[-*+]\s+/gm,'').replace(/^\s*[-*_]{3,}\s*$/gm,' ').replace(/^\s*>\s?/gm,'').replace(/\\([*_\x60#])/g,'$1').replace(/\*{1,3}|_{1,3}|~~|\x60{1,3}/g,'').replace(/[>#|{}\[\]<>\\^~]/g,' ').replace(/&(?:nbsp|amp|lt|gt|quot);/gi,' ').replace(/\s+/g,' ').trim();}
 async function speak(text){
  if(!speakReplies||!text)return;text=cleanSpeechText(text);if(!text)return;
  window.speechSynthesis?.cancel();if(currentAudio){currentAudio.pause();currentAudio=null}
@@ -24,13 +24,14 @@ async function speak(text){
  let speechText=text;
  try{const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:lang})});
   if(r.ok){const blob=await r.blob();if(blob.size){const url=URL.createObjectURL(blob);currentAudio=new Audio(url);currentAudio.onplay=()=>setRobot(speechText,true);currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};await currentAudio.play();return}}
-  const failure=await r.json().catch(()=>({}));if(failure.translation_required){setRobot(failure.error||'Translation unavailable; speech stopped to avoid mixed-language audio.');return}if(failure.speech_text)speechText=failure.speech_text;
- }catch(e){console.warn('Cloud voice fallback:',e.message)}
+  const failure=await r.json().catch(()=>({}));if(failure.translation_required||failure.fallback==='unavailable'){setRobot(failure.error||'The selected-language voice is unavailable. No English voice was substituted.');return}if(failure.speech_text)speechText=failure.speech_text;
+ }catch(e){console.warn('Cloud voice request failed:',e.message);setRobot('Cloud voice connection failed. No English voice will be used as a substitute.');return}
  if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined'){setRobot('Cloud voice unavailable and this browser has no speech engine.');return}
  const map={'தமிழ்':'ta-IN','हिन्दी':'hi-IN','తెలుగు':'te-IN','ಕನ್ನಡ':'kn-IN','മലയാളം':'ml-IN','বাংলা':'bn-IN','मराठी':'mr-IN','English':'en-IN','Español':'es-ES','Français':'fr-FR','العربية':'ar-SA','中文':'zh-CN','日本語':'ja-JP'};
  const target=map[lang]||detectVoiceLanguage(speechText,lang),u=new SpeechSynthesisUtterance(speechText);u.lang=target;u.rate=1.02;
- const voices=window.speechSynthesis.getVoices(),prefix=target.split('-')[0].toLowerCase(),v=voices.find(x=>x.lang.toLowerCase()===target.toLowerCase())||voices.find(x=>x.lang.toLowerCase().startsWith(prefix));if(v)u.voice=v;
- u.onstart=()=>setRobot(speechText,true);u.onend=()=>setRobot('E BOT · Voice reply complete');u.onerror=()=>setRobot('This device has no working '+target+' voice. Enable that language in system speech settings.');
+ const voices=window.speechSynthesis.getVoices(),prefix=target.split('-')[0].toLowerCase(),v=voices.find(x=>x.lang.toLowerCase()===target.toLowerCase())||voices.find(x=>x.lang.toLowerCase().startsWith(prefix));
+ if(!v){setRobot('No installed '+target+' voice is available. The cloud voice service also failed; no English substitute was played.');return}
+ u.voice=v;u.onstart=()=>setRobot(speechText,true);u.onend=()=>setRobot('E BOT · Voice reply complete');u.onerror=()=>setRobot('The '+target+' voice failed on this device.');
  window.speechSynthesis.resume();window.speechSynthesis.speak(u);
 }
 const robotFace=$('robotCompanion');robotFace.addEventListener('pointermove',e=>{const r=robotFace.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate('+Math.max(-4,Math.min(4,x*9))+'px,'+Math.max(-3,Math.min(3,y*7))+'px)')});robotFace.addEventListener('pointerleave',()=>robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate(0,0)'));
