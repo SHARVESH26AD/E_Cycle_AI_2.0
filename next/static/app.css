@@ -419,3 +419,41 @@ body{background:#071321;color:#edf6ff}
 .auth-provider-note{margin:14px 0 0!important;padding:12px 14px;border:1px solid #536a78;border-radius:10px;background:#102638;color:#b9d9df!important;font-size:12px!important;line-height:1.6!important;text-align:left!important}.social-button[aria-disabled="true"]{opacity:.68;cursor:not-allowed;filter:saturate(.55)}
 
 .chat-language-label{align-self:center;color:#8da8bd;font-size:10px;font-weight:800;letter-spacing:1px}.chat-language-select{max-width:112px;min-width:72px;background:#182741;color:#e4edf9;border:1px solid #314563;border-radius:9px;padding:8px 7px;font-size:12px}
+
+/* 2027 usability refinement */
+.hero-sphere{cursor:grab;touch-action:pan-y;transform:rotateX(var(--sphere-rx,0deg)) rotateY(var(--sphere-ry,0deg));transition:box-shadow .25s}
+.hero-sphere.user-rotating{cursor:grabbing;animation:sphereBob 5.5s ease-in-out infinite!important;box-shadow:inset -30px -35px 60px #020b1c,inset 12px 12px 38px #9cfff533,0 0 90px #38d9d67a}
+.hero-sphere.user-rotating .sphere-grid{animation-play-state:paused}
+.robot-hand{position:absolute!important;top:72px!important;bottom:auto!important;left:-5px!important;width:30px!important;height:25px!important;display:flex!important;align-items:flex-start!important;justify-content:center!important;gap:2px!important;padding:2px 3px!important;transform:rotate(0)!important;animation:relaxedHand 5s ease-in-out infinite!important}
+.robot-finger{position:relative!important;top:0!important;left:auto!important;width:4px!important;height:14px!important;flex:0 0 4px!important;transform:none!important;animation:softFinger 4s ease-in-out infinite!important;border-radius:4px 4px 6px 6px!important}
+.robot-finger:nth-child(2){height:17px!important}.robot-finger:nth-child(3){height:16px!important}.robot-finger:nth-child(4){height:12px!important}
+.robot-thumb{position:absolute!important;left:auto!important;right:-5px!important;top:8px!important;width:8px!important;height:11px!important;transform:rotate(-35deg)!important;animation:none!important}
+.arm-right .robot-hand{transform:scaleX(-1)!important}
+@keyframes relaxedHand{0%,100%{translate:0 0}50%{translate:0 2px}}
+@keyframes softFinger{0%,100%{transform:rotate(0)}50%{transform:rotate(-4deg)}}
+.speech-control{width:46px!important;height:42px!important;display:grid!important;place-items:center!important;border-radius:13px!important;font-size:0!important;position:relative}
+.speech-control:before{content:"";width:19px;height:19px;display:block;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 9v6h4l5 4V5L7 9H3zm13.5 3a3.5 3.5 0 0 0-2-3.16v6.32a3.5 3.5 0 0 0 2-3.16zM14.5 3.5v2.06a7 7 0 0 1 0 12.88v2.06a9 9 0 0 0 0-17z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat}
+.speech-control.active:after{content:"";position:absolute;width:5px;height:5px;border-radius:50%;background:#7fffe8;box-shadow:0 0 8px #7fffe8;transform:translate(13px,-13px)}
+#recyclingMap{height:min(68vh,760px)!important;min-height:560px!important}
+.map-panel{padding:12px!important}
+.map-topline b{font-size:16px!important}.map-topline span{font-size:13px!important}
+.locator-layout{grid-template-columns:minmax(0,1.9fr) minmax(280px,.8fr)!important}
+.locator-user-icon{width:30px!important;height:30px!important;background:#ffcf33!important;border:4px solid #fff!important;box-shadow:0 0 0 7px #ffb00070,0 0 22px #ffb000!important}
+.locator-user-icon:after{content:"";display:block;width:7px;height:7px;margin:7px auto;background:#162033;border-radius:50%}
+.locator-facility-icon{background:linear-gradient(145deg,#4f9dff,#174bce)!important;border:3px solid #fff!important}
+.metric-card small{font-size:15px!important;font-weight:800!important;color:#c4d7ec!important}
+.metric-card b{font-size:clamp(28px,3vw,40px)!important}
+.analytics-bars h3,.analytics-summary h3,.product-chart h3,.material-summary h3{font-size:24px!important}
+.bar-row span,.bar-row b,.bar-column small,.bar-column b{font-size:15px!important}
+.analytics-note{font-size:14px!important;line-height:1.65!important}
+.page-head p,.section-title .muted,.feature-card p{font-size:15px!important;line-height:1.65!important}
+@media(max-width:760px){
+ #view-locator{padding:0!important}
+ #view-locator .page-head,#view-locator .locator-toolbar,#view-locator .locator-notice{margin-left:14px!important;margin-right:14px!important}
+ .locator-layout{display:flex!important;flex-direction:column!important;gap:10px!important}
+ .map-panel{position:relative!important;width:100vw!important;margin-left:calc(50% - 50vw)!important;margin-right:calc(50% - 50vw)!important;border-radius:0!important;padding:10px!important}
+ #recyclingMap{height:calc(100dvh - 180px)!important;min-height:520px!important;border-radius:0!important}
+ .locator-results{width:100%!important}
+ .map-topline{padding:4px 4px 8px}
+}
+@media(min-width:761px){#view-locator .locator-layout{grid-template-columns:minmax(0,2fr) minmax(300px,.8fr)}#recyclingMap{height:calc(100vh - 300px)!important;min-height:620px!important}}
