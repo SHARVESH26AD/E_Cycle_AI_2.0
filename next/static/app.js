@@ -326,7 +326,7 @@ async function trackFrame(){
   $('detectState').textContent='TRACKING';$('cameraOverlay').textContent='LIVE TRACKING · '+d.predictions.length+' OBJECT(S)';
   $('liveStatus').textContent='YOLO frame checks are scheduled every 2 seconds; actual refresh speed also depends on hosted-model response time. '+(d.verification||'');
   renderStableLiveResult(d);
-  if(d.predictions?.length){const first=d.predictions[0];const short='Item found: '+(first.name||'electronic item')+(d.predictions.length>1?' and '+(d.predictions.length-1)+' more.':'.');if(short!==lastLiveAnnouncement){lastLiveAnnouncement=short;setRobot(short);if(speakReplies)speak(short)}}else if(d.general_predictions?.length){const short='Object seen: '+d.general_predictions[0].name+'. It is not classified as e-waste.';if(short!==lastLiveAnnouncement){lastLiveAnnouncement=short;setRobot(short)}}
+  if(d.predictions?.length){const first=d.predictions[0];const short='Object Detected: '+(first.name||'electronic item')+(d.predictions.length>1?' and '+(d.predictions.length-1)+' more.':'.');if(short!==lastLiveAnnouncement){lastLiveAnnouncement=short;setRobot(short);if(speakReplies)speak(short)}}else if(d.general_predictions?.length){const short='Object Detected: '+d.general_predictions[0].name+'. It is not classified as e-waste.';if(short!==lastLiveAnnouncement){lastLiveAnnouncement=short;setRobot(short)}}
   requestLiveReview(blob,d,signature);
  }catch(e){$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='TRACKING INTERRUPTED';$('liveStatus').textContent='Live tracking request failed: '+(e?.message||'network or server error')+'. Check the connection and try again.'}
  finally{trackingBusy=false;$('video').parentElement.classList.remove('scanning')}
@@ -462,4 +462,12 @@ fetch('/health').then(r=>r.json()).then(d=>{
 (function(){
  const targets=document.querySelectorAll('.feature-card,.stats article,.brand-mark,.feature-icon,.assistant-avatar,.robot-head,.hero-visual,.impact-strip,.primary,.secondary,.upload-btn,.icon-btn,.send-btn,.voice-btn,.attach-btn,.nav');
  targets.forEach(el=>{el.classList.add('depth-ready');el.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;const r=el.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;el.style.setProperty('--tilt-x',(-y*7).toFixed(2)+'deg');el.style.setProperty('--tilt-y',(x*8).toFixed(2)+'deg');el.style.setProperty('--depth-x',(x*3).toFixed(1)+'px');el.style.setProperty('--depth-y',(y*3).toFixed(1)+'px')});el.addEventListener('pointerleave',()=>{el.style.removeProperty('--tilt-x');el.style.removeProperty('--tilt-y');el.style.removeProperty('--depth-x');el.style.removeProperty('--depth-y')})});
+})();
+
+/* Interactive 3D sphere: drag to rotate while automatic motion continues. */
+(()=>{const sphere=document.querySelector('.hero-sphere');if(!sphere)return;let down=false,lastX=0,lastY=0,rx=-8,ry=0;
+ sphere.style.setProperty('--sphere-rx',rx+'deg');sphere.style.setProperty('--sphere-ry',ry+'deg');
+ sphere.addEventListener('pointerdown',e=>{down=true;lastX=e.clientX;lastY=e.clientY;sphere.setPointerCapture(e.pointerId);sphere.classList.add('user-rotating')});
+ sphere.addEventListener('pointermove',e=>{if(!down)return;ry+=(e.clientX-lastX)*.65;rx=Math.max(-70,Math.min(70,rx-(e.clientY-lastY)*.65));lastX=e.clientX;lastY=e.clientY;sphere.style.setProperty('--sphere-rx',rx+'deg');sphere.style.setProperty('--sphere-ry',ry+'deg')});
+ const release=()=>{down=false;sphere.classList.remove('user-rotating')};sphere.addEventListener('pointerup',release);sphere.addEventListener('pointercancel',release);
 })();
