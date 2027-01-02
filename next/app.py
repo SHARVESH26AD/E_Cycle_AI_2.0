@@ -712,9 +712,11 @@ def sanitize_ewaste_review(review):
         if not block.strip():
             continue
         match=re.search(r"(?:MOST LIKELY OBJECT(?:\s*/\s*CATEGORY)?|OBJECT|CATEGORY)\s*[:—-]\s*([^\n]+)",block,re.I)
-        if match and canonical_ewaste_label(match.group(1).split(";")[0].split("|")[0].strip()):
-            kept.append(block.strip())
-        elif not match and canonical_ewaste_label(block[:100]):
+        if match:
+            object_label=match.group(1).split(";")[0].split("|")[0].strip()
+            if not re.search(r"\b(person|people|human|man|woman|child|worker|face|hand|dog|cat|bird|chair|table|bottle|cup)\b",object_label,re.I) and canonical_ewaste_label(object_label):
+                kept.append(block.strip())
+        elif not re.search(r"\b(person|people|human|man|woman|child|worker|face|hand|dog|cat|bird|chair|table|bottle|cup)\b",block[:100],re.I) and canonical_ewaste_label(block[:100]):
             kept.append(block.strip())
     if kept:
         return "\n\n".join(kept)
