@@ -78,7 +78,7 @@ function renderResult(d){
   field(grid,'BEFORE DAMAGE',read(chunk,/(?:BEFORE DAMAGE VALUE|ORIGINAL\/NEW REPLACEMENT VALUE IN INDIA|NEW \/ REPLACEMENT INDICATIVE VALUE|BEFORE VALUE)\s*[:—-]\s*([^\n]+)/i,'₹100–₹10,000 indicative intact value'),'price');
   field(grid,'AFTER DAMAGE',read(chunk,/(?:AFTER DAMAGE VALUE|CURRENT CONDITION-ADJUSTED RESALE VALUE|CONDITION-ADJUSTED RESALE INDICATIVE RANGE|AFTER VALUE|RECOVERY VALUE)\s*[:—-]\s*([^\n]+)/i,'₹0–₹2,000 indicative current value'),'price');
   const evidence=Array.isArray(d.damage_evidence)?d.damage_evidence[i]:null;
-  if(evidence){field(grid,'DAMAGE YOLO',String(evidence.model_status||'Checked'));field(grid,'YOLO REGION',String(evidence.location||'No region detected'));if(evidence.battery_type)field(grid,'BATTERY TYPE',String(evidence.battery_type)+' · '+String(evidence.battery_type_confidence||'')+'% match')}
+  if(evidence){field(grid,'DAMAGE YOLO',String(evidence.model_status||'Checked'));field(grid,'YOLO REGION',String(evidence.location||'No region detected'));if(Array.isArray(evidence.models))field(grid,'DAMAGE MODEL(S)',evidence.models.map(x=>String(x).split(' (')[0]).join(' · '));if(evidence.battery_type)field(grid,'BATTERY TYPE',String(evidence.battery_type)+' · '+String(evidence.battery_type_confidence||'')+'% match')}
   card.append(grid);const meta=document.createElement('p');meta.className='inspection-meta';meta.textContent='Track '+(p.track_id??'—')+' · Indicative ₹ values, not a buyer quote.';card.append(meta);parent.append(card);
  };
  if(predictions.length)predictions.slice(0,20).forEach((p,i)=>draw(p,i,host));
