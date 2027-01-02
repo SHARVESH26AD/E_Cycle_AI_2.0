@@ -1049,6 +1049,16 @@ def fallback_component_report(predictions, damage_evidence=None):
         evidence=(damage_evidence[n-1] if isinstance(damage_evidence,list) and len(damage_evidence)>=n else {})
         after=adjust_rupee_range(after,condition_factor(evidence))
         item.update(material_profile(item.get("name","")))
+        before_range=item.get("estimated_original_value_inr_range",[100,10000])
+        recovery_range=item.get("estimated_recovery_value_inr_range",[5,100])
+        factor=condition_factor(evidence)
+        after_range=[max(0,int(round(float(recovery_range[0])*factor/10)*10)),max(0,int(round(float(recovery_range[1])*factor/10)*10))]
+        after_range[1]=max(after_range[0],after_range[1])
+        item["estimated_original_value_inr_range"]=before_range
+        item["estimated_recovery_value_inr_range_before_damage"]=recovery_range
+        item["estimated_recovery_value_inr_range"]=after_range
+        before="₹"+format(int(before_range[0]),",")+"–₹"+format(int(before_range[1]),",")
+        after="₹"+format(after_range[0],",")+"–₹"+format(after_range[1],",")
         materials=item.get("material_type","Mixed electronic materials; exact composition not visually verified")
         weight=item.get("estimated_weight_kg_range",[0.1,0.5])
         damage_summary=evidence.get("summary","No visible damage confirmed in this image; close-up inspection is recommended. This does not prove the item is undamaged.")
