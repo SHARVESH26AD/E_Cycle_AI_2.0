@@ -57,6 +57,29 @@ def health():
             "pcb_trace_defects":os.getenv("PCB_DEFECT_MODEL_ID","pcb-defects-detection-gxn7r/1")},
         local_model=model_file.exists(),live_tracking=roboflow_ready)
 
+_TTS_HEALTH_CACHE={"at":0.0,"result":None}
+
+@app.get("/health/tts")
+def tts_health():
+    """Low-volume Tamil cloud-TTS connectivity probe; returns metadata, never audio."""
+    now=time.monotonic()
+    if _TTS_HEALTH_CACHE["result"] and now-_TTS_HEALTH_CACHE["at"]<60:
+        return jsonify(_TTS_HEALTH_CACHE["result"])
+    try:
+        from io import BytesIO
+        from gtts import gTTS
+        buffer=BytesIO()
+        gTTS(text="வணக்கம். இது தமிழ் குரல் சோதனை.",lang="ta",slow=False).write_to_fp(buffer)
+        size=len(buffer.getvalue())
+        if size<100: raise RuntimeError("Audio stream was unexpectedly small")
+        result={"ok":True,"engine":"Google HTTPS TTS","language":"Tamil","audio_bytes":size}
+        _TTS_HEALTH_CACHE.update(at=now,result=result)
+        return jsonify(result)
+    except Exception as exc:
+        result={"ok":False,"engine":"Google HTTPS TTS","language":"Tamil","error":type(exc).__name__}
+        _TTS_HEALTH_CACHE.update(at=now,result=result)
+        return jsonify(result),503
+
 @app.get("/health/providers")
 def provider_health():
     """On-demand provider-key check; deliberately not called by Render's frequent health probe."""
