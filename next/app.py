@@ -920,13 +920,25 @@ def public_translate_text(text, code, source="auto"):
         errors.append(type(exc).__name__)
     try:
         source_code="en" if source=="auto" else source
-        response=requests.get("https://api.mymemory.translated.net/get",
-            params={"q":value[:450],"langpair":source_code+"|"+code},timeout=(4,10))
-        response.raise_for_status()
-        payload=response.json()
-        translated=str((payload.get("responseData") or {}).get("translatedText") or "").strip()
-        if translated and payload.get("responseStatus",200)==200:
-            return html.unescape(translated)
+        pieces=[]
+        remaining=value
+        while remaining:
+            if len(remaining)<=430:
+                piece,remaining=remaining,""
+            else:
+                cut=remaining.rfind(" ",0,430)
+                if cut<180: cut=430
+                piece,remaining=remaining[:cut],remaining[cut:].lstrip()
+            response=requests.get("https://api.mymemory.translated.net/get",
+                params={"q":piece,"langpair":source_code+"|"+code},timeout=(4,10))
+            response.raise_for_status()
+            payload=response.json()
+            translated=str((payload.get("responseData") or {}).get("translatedText") or "").strip()
+            if not translated or payload.get("responseStatus",200)!=200:
+                raise RuntimeError("MyMemory returned no translation")
+            pieces.append(html.unescape(translated))
+        if pieces:
+            return " ".join(pieces)
     except Exception as exc:
         errors.append(type(exc).__name__)
     app.logger.warning("Public translation providers unavailable: %s",",".join(errors) or "empty result")
