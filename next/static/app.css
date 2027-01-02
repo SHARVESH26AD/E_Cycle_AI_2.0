@@ -82,3 +82,37 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4fe4ee!import
 .inspection-field strong{display:block;color:#edf5ff;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .inspection-meta{margin:12px 0 0;color:#8297b2;font-size:11px}
 @media(max-width:760px){.inspection-fields{grid-template-columns:1fr}.inspection-card{padding:13px}.inspection-card-head h3{font-size:17px}}
+
+/* Roomy, balanced inspection cards */
+.inspection-card{margin:12px 0;padding:17px;border-radius:16px;background:linear-gradient(145deg,#142943,#0b1729);border:1px solid #31506f;box-shadow:0 10px 26px #0003;animation:inspectionRise .42s cubic-bezier(.2,.75,.25,1) both}
+.inspection-card-head{margin-bottom:12px;align-items:center}
+.inspection-card-head h3{font-size:18px;line-height:1.25;letter-spacing:.1px}
+.inspection-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.inspection-field{padding:13px 15px;border-radius:12px;min-height:70px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.inspection-field small{margin:0;font-size:10px;letter-spacing:1.25px;line-height:1.2;color:#8ca8c7}
+.inspection-field strong{font-size:14px;line-height:1.55;font-weight:650;letter-spacing:.05px}
+.inspection-field.price{background:linear-gradient(135deg,#102e38,#10243a);border-color:#326c73}
+.inspection-field.price strong{font-size:17px;color:#83f1df;letter-spacing:.15px}
+.inspection-meta{margin:12px 2px 0;line-height:1.5}
+.no-ewaste{padding:20px;text-align:center;color:#b6c9df;line-height:1.6}
+@keyframes inspectionRise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){.inspection-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.inspection-card{padding:12px}.inspection-field{padding:11px 10px;min-height:76px}.inspection-field strong{font-size:13px}.inspection-field.price strong{font-size:15px}}
+@media(max-width:390px){.inspection-fields{grid-template-columns:1fr}.inspection-field{min-height:0}}
+/* Restore the animated robot with articulated palms and fingers */
+.robot-hand{position:absolute;bottom:-17px;left:-4px;width:28px;height:22px;border-radius:10px 10px 12px 12px;background:linear-gradient(145deg,#bdeafa,#5786a3);border:1px solid #d1f4ff;transform-origin:top center;animation:handFlex 2.8s ease-in-out infinite}
+.robot-finger{position:absolute;top:-8px;width:5px;height:13px;border-radius:5px;background:linear-gradient(#d9f8ff,#78aeca);border:1px solid #b5e9f6;transform-origin:bottom center}
+.robot-finger:nth-child(1){left:1px;animation:fingerTap 1.8s ease-in-out infinite}
+.robot-finger:nth-child(2){left:7px;height:16px;animation:fingerTap 1.8s .12s ease-in-out infinite}
+.robot-finger:nth-child(3){left:14px;height:15px;animation:fingerTap 1.8s .24s ease-in-out infinite}
+.robot-finger:nth-child(4){left:21px;height:11px;animation:fingerTap 1.8s .36s ease-in-out infinite}
+.robot-thumb{position:absolute;left:-7px;top:2px;width:11px;height:6px;border-radius:6px;background:#9fd2e7;transform:rotate(-38deg);transform-origin:right center;animation:thumbMove 2.2s ease-in-out infinite}
+.robot-companion.gesture-wave .arm-right{animation:wave .55s ease-in-out infinite alternate}
+.robot-companion.gesture-thumb .arm-right .robot-hand{animation:thumbPose .8s ease-in-out 2}
+.robot-companion.speaking .robot-head{animation:headTalk .45s ease-in-out infinite alternate}
+.robot-companion.speaking .arm-left,.robot-companion.speaking .arm-right{animation-duration:.7s}
+.robot-companion:hover .robot-head{animation:headMove 1.4s ease-in-out infinite}
+@keyframes handFlex{0%,100%{transform:rotate(0)}50%{transform:rotate(-12deg)}}
+@keyframes fingerTap{0%,65%,100%{transform:rotate(0)}35%{transform:rotate(-17deg)}}
+@keyframes thumbMove{0%,100%{transform:rotate(-38deg)}50%{transform:rotate(5deg)}}
+@keyframes thumbPose{0%,100%{transform:rotate(0)}50%{transform:rotate(-25deg) translateY(-3px)}}
+@media(max-width:760px){.robot-companion{animation:robotFloat 4s ease-in-out infinite}.robot-companion .robot-head{animation:headMove 6s ease-in-out infinite}.robot-companion.speaking .robot-head{animation:headTalk .45s ease-in-out infinite alternate}}
