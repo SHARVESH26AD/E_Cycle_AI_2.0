@@ -860,12 +860,25 @@ def live_review():
         request.files["image"].save(f.name); path=f.name
     try:
         damage_evidence=roboflow_damage_review(path,ewaste_predictions)
-        review=component_review(path,ewaste_predictions,damage_evidence,language)
-        if not review:
-            review = fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+        ai_elapsed=now-float(state.get("ai_at",0))
+        ai_changed=signature!=state.get("ai_signature")
+        run_visual_ai=(not state.get("ai_review")) or ai_elapsed>=120 or (ai_changed and ai_elapsed>=60)
+        if run_visual_ai:
+            review=component_review(path,ewaste_predictions,damage_evidence,language)
+            if not review:
+                review=fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+            ai_review=review
+            ai_at=now
+            ai_signature=signature
+        else:
+            ai_review=state.get("ai_review") or ""
+            ai_at=float(state.get("ai_at",0))
+            ai_signature=state.get("ai_signature",signature)
+            review=ai_review or (fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame.")
         result={"review":review,"damage_evidence":damage_evidence,"predictions":ewaste_predictions,
-            "review_type":"E-waste-only visual review plus per-component YOLO damage checks; indicative INR estimates"}
-        _VISUAL_REVIEW_STATE[user_key]={"at":now,"signature":signature,"response":result}
+            "review_type":"E-waste YOLO + per-component damage checks; hosted visual AI refreshes less often to protect provider quotas; indicative INR estimates"}
+        _VISUAL_REVIEW_STATE[user_key]={"at":now,"signature":signature,"response":result,
+            "ai_at":ai_at,"ai_signature":ai_signature,"ai_review":ai_review}
         return jsonify(result)
     finally:
         try: os.unlink(path)
