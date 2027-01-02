@@ -126,3 +126,20 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4fe4ee!import
 @keyframes robotPoint{to{transform:rotate(-72deg)}}
 @keyframes robotNod{to{transform:rotate(8deg) translateY(2px)}}
 @keyframes robotShake{to{transform:rotate(-7deg)}}
+
+/* Inspection readability and live-language controls */
+.detection-panel{container-type:inline-size;padding-bottom:185px}
+.inspection-language-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inspection-language-control label{font-size:10px;letter-spacing:1px;color:#93abc5;font-weight:900}
+.inspection-language-control select{max-width:155px;background:#0b1729;color:#eff8ff;border:1px solid #35516f;border-radius:9px;padding:9px 10px;font:600 12px Manrope, sans-serif}
+.inspection-section-title{display:block;margin:4px 0 15px;color:#83e9e6;font-size:13px;letter-spacing:1.4px}
+.general-results-title{margin:22px 0 10px;color:#b8c9df;font-size:15px}
+.general-object-card{background:linear-gradient(145deg,#17253a,#101b2d);border-color:#40516a}
+.neutral-confidence{background:#283348;color:#c4d2e4}
+.inspection-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.inspection-field{padding:17px 18px;min-height:88px;gap:10px;border-radius:14px}
+.inspection-field small{font-size:11px;letter-spacing:1.1px}
+.inspection-field strong{font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+.inspection-field.price strong{font-size:17px;line-height:1.55}
+@container (max-width:520px){.inspection-fields{grid-template-columns:1fr}.inspection-field{min-height:76px;padding:15px 16px}}
+@media(max-width:760px){.detection-panel{padding-bottom:205px}.inspection-language-control{width:100%;margin-top:8px}.inspection-language-control select{max-width:100%;flex:1}.inspection-fields{grid-template-columns:1fr;gap:11px}.inspection-field{min-height:0;padding:15px 16px}.inspection-field strong{font-size:15px;line-height:1.6}.robot-companion{zoom:.58;right:-2px;bottom:-3px;opacity:.92}}
