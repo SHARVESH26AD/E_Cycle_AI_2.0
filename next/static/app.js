@@ -278,7 +278,7 @@ function localYoloValueFallback(predictions){
    /finding|damage/.test(evidence)?.55:
    /no target defect confirmed|no visible damage/.test(evidence)?.88:.72;
   const values=(baseAfter.match(/[\d,]+/g)||[]).map(v=>Number(v.replace(/,/g,'')));
-  const adjusted=values.length>=2?'₹'+Math.round(values[0]*factor/10)*10 .toLocaleString('en-IN')+'–₹'+Math.max(0,Math.round(values[1]*factor/10)*10).toLocaleString('en-IN'):baseAfter;
+  const adjusted=values.length>=2?'₹'+(Math.max(0,Math.round(values[0]*factor/10)*10)).toLocaleString('en-IN')+'–₹'+(Math.max(0,Math.round(values[1]*factor/10)*10)).toLocaleString('en-IN'):baseAfter;
   return (i+1)+'. OBJECT: '+label+' (YOLO confidence '+Math.round((Number(p.confidence)||0)*100)+'%).\nDESCRIPTION: E-waste category from specialist YOLO.\nMATERIAL INTELLIGENCE: '+(p.material_type||'Mixed electronic materials; composition not verified by camera')+'.\nESTIMATED WEIGHT: '+((p.estimated_weight_kg_range||[0.1,0.5]).join('–'))+' kg (category estimate).\nVISIBLE DAMAGE: '+(p.visible_damage||'No visible damage confirmed in this frame; close-up inspection is recommended.')+'\nDAMAGE LOCATION: '+(p.damage_location||'No damage bounding box was returned in this frame.')+'\nVISUAL CONDITION: Not function-tested.\nRECOVERY DECISION: '+(p.recovery_decision||'Recyclable pending checks; reuse needs safety testing.')+'\nRECOMMENDED ACTION: '+(p.recommended_action||'Keep dry; use an authorised e-waste recycler after safety checks.')+'\nBEFORE DAMAGE VALUE: '+before+' indicative intact-category estimate.\nAFTER DAMAGE VALUE: '+adjusted+' indicative current-condition estimate.';
  }).join('\n\n');
 }
