@@ -247,12 +247,19 @@ def groq_generate(contents, system_instruction, max_output_tokens=1200):
         content=parts if len(parts)>1 or (parts and parts[0].get("type")=="image_url") else (parts[0]["text"] if parts else "")
         messages.append({"role":role,"content":content})
     has_image=any(bool(part.get("inline_data") or part.get("inlineData")) for item in contents for part in item.get("parts",[]))
-    model=os.getenv("GROQ_VISION_MODEL" if has_image else "GROQ_MODEL","qwen/qwen3.8-27b").strip()
-    response=requests.post("https://api.groq.com/openai/v1/chat/completions",
-        headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
-        json={"model":model,"messages":messages,"temperature":0.25,"max_completion_tokens":max_output_tokens,"reasoning_effort":"none"},
-        timeout=(12,55))
-    if response.status_code>=400: raise RuntimeError("Backup AI request failed (HTTP %s)." % response.status_code)
+    configured_model=os.getenv("GROQ_VISION_MODEL" if has_image else "GROQ_MODEL","qwen/qwen3.8-27b").strip()
+    models=list(dict.fromkeys([configured_model,"qwen/qwen3.8-27b"]))
+    response=None; model=configured_model
+    for candidate in models:
+        model=candidate
+        response=requests.post("https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+            json={"model":model,"messages":messages,"temperature":0.25,"max_completion_tokens":max_output_tokens,"reasoning_effort":"none"},
+            timeout=(12,55))
+        if response.status_code<400: break
+        app.logger.warning("Groq completion rejected: model=%s status=%s body=%s",model,response.status_code,response.text[:500])
+        if response.status_code not in (400,404,422) or candidate==models[-1]:
+            raise RuntimeError("Backup AI request failed (HTTP %s)." % response.status_code)
     payload=response.json()
     answer=((payload.get("choices") or [{}])[0].get("message") or {}).get("content","")
     if not isinstance(answer,str) or not answer.strip(): raise RuntimeError("Backup AI returned an empty response.")
