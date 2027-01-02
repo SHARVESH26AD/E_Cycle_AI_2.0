@@ -369,6 +369,7 @@ def chat():
 
 _TRACKERS={}
 _ROBOFLOW_CLIENT=None
+_VISUAL_REVIEW_STATE={}
 
 def roboflow_infer(image_path):
     global _ROBOFLOW_CLIENT
@@ -828,16 +829,34 @@ def live_review():
         if not isinstance(predictions,list): predictions=[]
     except Exception:
         predictions=[]
+    ewaste_predictions=[p for p in predictions[:20] if canonical_ewaste_label(p.get("name") or p.get("raw_label"))]
+    language=request.form.get("language","English")
+    user_key=str(session.get("uid","anonymous"))
+    state=_VISUAL_REVIEW_STATE.get(user_key,{})
+    signature="|".join(sorted(str(p.get("name",""))+":"+str(p.get("track_id","")) for p in ewaste_predictions))+"|"+str(language)
+    now=time.monotonic()
+    elapsed=now-float(state.get("at",0))
+    changed=signature!=state.get("signature")
+    if state and ((not changed and elapsed<30) or (changed and elapsed<20)):
+        if not changed and state.get("response"):
+            cached=dict(state["response"])
+            cached["predictions"]=ewaste_predictions
+            cached["throttled"]=True
+            return jsonify(cached)
+        quick=fallback_component_report(ewaste_predictions,[]) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+        return jsonify(review=quick,damage_evidence=[],predictions=ewaste_predictions,throttled=True,
+            review_type="Fast e-waste YOLO estimate; detailed vision/damage refresh is rate-limited")
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f:
         request.files["image"].save(f.name); path=f.name
     try:
-        ewaste_predictions=[p for p in predictions[:20] if canonical_ewaste_label(p.get("name") or p.get("raw_label"))]
         damage_evidence=roboflow_damage_review(path,ewaste_predictions)
-        review=component_review(path,ewaste_predictions,damage_evidence,request.form.get("language","English"))
+        review=component_review(path,ewaste_predictions,damage_evidence,language)
         if not review:
             review = fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
-        return jsonify(review=review,damage_evidence=damage_evidence,predictions=ewaste_predictions,
-            review_type="E-waste-only visual review plus per-component YOLO damage checks; indicative INR estimates")
+        result={"review":review,"damage_evidence":damage_evidence,"predictions":ewaste_predictions,
+            "review_type":"E-waste-only visual review plus per-component YOLO damage checks; indicative INR estimates"}
+        _VISUAL_REVIEW_STATE[user_key]={"at":now,"signature":signature,"response":result}
+        return jsonify(result)
     finally:
         try: os.unlink(path)
         except OSError: pass
