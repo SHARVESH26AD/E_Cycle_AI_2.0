@@ -156,3 +156,25 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4fe4ee!import
 .robot-companion.gesture-point .arm-right{animation:robotPoint .65s ease-in-out 2 alternate}
 .robot-companion.gesture-thumb .arm-right{animation:thumbPose .65s ease-in-out 2}
 @media(max-width:760px){.detection-panel{padding-bottom:180px}.robot-companion{opacity:.88}}
+
+/* Final layout polish: keep the live preview visible beside readable results */
+.camera-layout{align-items:start;grid-template-columns:minmax(0,1.12fr) minmax(390px,.88fr);gap:20px}
+.camera-panel{position:sticky;top:16px}
+.detection-panel{min-width:0;overflow:visible}
+.inspection-fields{gap:14px}
+.inspection-field{padding:15px 16px;min-height:82px}
+.inspection-field strong{overflow-wrap:anywhere;word-break:normal}
+.inspection-field.price strong{line-height:1.5}
+.general-object-card .inspection-field{background:#111e31;border-color:#394b65}
+.robot-hand{display:block;position:absolute;bottom:-17px;left:-5px;width:34px;height:28px;border-radius:13px 13px 12px 12px;background:linear-gradient(145deg,#d5f2fb 0%,#9cc9dc 58%,#6f9db8 100%);border:1px solid #e0faff;box-shadow:inset 0 -3px 5px #315b7655,0 3px 8px #07132255;transform:rotate(0deg)!important;animation:none!important}
+.robot-finger{position:absolute;top:-11px;width:6px;height:15px;border-radius:6px;background:linear-gradient(180deg,#e9fbff,#a0cfe0 70%,#79a9c1);border:1px solid #d9f7ff;box-shadow:0 1px 2px #27475a55;transform:rotate(0deg)!important;animation:none!important}
+.robot-finger:nth-child(1){left:2px;height:12px}
+.robot-finger:nth-child(2){left:9px;height:16px}
+.robot-finger:nth-child(3){left:17px;height:16px}
+.robot-finger:nth-child(4){left:25px;height:12px}
+.robot-thumb{position:absolute;left:-7px;top:7px;width:12px;height:7px;border-radius:8px;background:linear-gradient(90deg,#a8d4e5,#e2f8ff);border:1px solid #d5f5ff;transform:rotate(-24deg)!important;animation:none!important}
+.arm-left .robot-hand{transform:scaleX(-1)!important}
+.robot-companion.gesture-wave .arm-right .robot-hand,.robot-companion.gesture-point .arm-right .robot-hand,.robot-companion.gesture-thumb .arm-right .robot-hand{transform:rotate(0deg)!important}
+.robot-companion.gesture-wave .arm-right .robot-finger,.robot-companion.gesture-point .arm-right .robot-finger,.robot-companion.gesture-thumb .arm-right .robot-finger{transform:rotate(0deg)!important}
+@media(max-width:1100px){.camera-layout{grid-template-columns:1fr}.camera-panel{position:relative;top:auto}}
+@media(max-width:760px){.inspection-fields{grid-template-columns:1fr;gap:10px}.inspection-field{min-height:0;padding:13px 14px}.camera-panel{position:relative}.robot-companion{opacity:.92}}
