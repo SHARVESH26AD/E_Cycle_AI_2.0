@@ -889,7 +889,11 @@ def live_review():
     if state and ((not changed and elapsed<30) or (changed and elapsed<20)):
         if not changed and state.get("response"):
             cached=dict(state["response"])
+            old_predictions=state["response"].get("predictions",[])
+            old_evidence=state["response"].get("damage_evidence",[])
+            evidence_by_track={str(p.get("track_id")):e for p,e in zip(old_predictions,old_evidence)}
             cached["predictions"]=ewaste_predictions
+            cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached result pending refresh","summary":"Damage refresh is pending.","location":"Not re-localised in this frame."}) for p in ewaste_predictions]
             cached["throttled"]=True
             return jsonify(cached)
         quick=translate_report_values(fallback_component_report(ewaste_predictions,[]),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language)
