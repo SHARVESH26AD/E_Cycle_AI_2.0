@@ -481,6 +481,9 @@ def roboflow_damage_review(image_path, predictions):
                  "location":"Not model-localised"} for p in predictions[:20]]
     generic_model=os.getenv("DAMAGE_MODEL_ID","yolo-ykz5j/4").strip()
     pcb_model=os.getenv("PCB_DAMAGE_MODEL_ID","pcb-inspector-wwqtq/pcb-ryqxj-tsr64-6-yolo11n-t1").strip()
+    pcb_defect_model=os.getenv("PCB_DEFECT_MODEL_ID","pcb-defects-detection-gxn7r/1").strip()
+    battery_damage_model=os.getenv("BATTERY_DAMAGE_MODEL_ID","ai-battery-project-13sip/1").strip()
+    cable_damage_model=os.getenv("CABLE_DAMAGE_MODEL_ID","cable-damage-fgyc1/2").strip()
     evidence=[]
     for item in predictions[:20]:
         category=str(item.get("category","")).lower()
@@ -513,10 +516,18 @@ def roboflow_damage_review(image_path, predictions):
                 crop_path=f.name
             cv2.imwrite(crop_path,crop)
             crop_h,crop_w=crop.shape[:2]
-            is_pcb=any(k in str(item.get("name","")).lower() for k in ("pcb","circuit","motherboard","board"))
+            item_name=str(item.get("name","")).lower()
+            is_pcb=any(k in item_name for k in ("pcb","circuit","motherboard","board"))
+            is_battery=any(k in item_name for k in ("battery","cell"))
+            is_cable=any(k in item_name for k in ("wire","cable","cord"))
             model_jobs=[("general surface-damage YOLO",generic_model,True)]
+            if is_battery:
+                model_jobs.append(("battery swelling and damage YOLO",battery_damage_model,False))
+            if is_cable:
+                model_jobs.append(("cable-break damage YOLO",cable_damage_model,False))
             if is_pcb:
                 model_jobs.append(("PCB-specific defect YOLO",pcb_model,False))
+                model_jobs.append(("PCB trace and open-circuit defect YOLO",pcb_defect_model,False))
             findings=[]
             model_errors=[]
             for model_label,model_id,filter_generic in model_jobs:
