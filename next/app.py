@@ -451,6 +451,8 @@ def local_chat_fallback(message, camera_context=""):
 def chat():
     data=request.get_json(silent=True) or {}
     message=str(data.get("message","")).strip()
+    if not message and str(data.get("image_data","")).startswith("data:image/"):
+        message="Please inspect the attached image and describe what is visible."
     if not message: return jsonify(error="Write a message first."),400
     if len(message)>7000: return jsonify(error="Message is too long."),413
     if re.search(r"who.*(created|built|made|owner|creator|boss)",message,re.I):
