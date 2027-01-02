@@ -947,9 +947,24 @@ def translate_report_api():
     if not report.strip():
         return jsonify(error="No inspection report is available to translate."),400
     translated=translate_report_values(report,language)
-    if language not in ("English","Auto") and translated==report:
+    object_names=data.get("object_names",[])
+    translated_names=[]
+    if isinstance(object_names,list) and object_names and language not in ("English","Auto"):
+        codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
+        try:
+            import requests
+            joined="\n".join(str(x)[:100] for x in object_names[:12])
+            tr=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":codes.get(language,"en"),"dt":"t","q":joined},timeout=(4,9))
+            tr.raise_for_status()
+            translated_names="".join(part[0] for part in tr.json()[0] if part and part[0]).split("\n")
+            if len(translated_names)!=len(object_names[:12]): translated_names=[]
+        except Exception as exc:
+            app.logger.warning("General-object label translation unavailable: %s",type(exc).__name__)
+    elif isinstance(object_names,list):
+        translated_names=[str(x) for x in object_names[:12]]
+    if language not in ("English","Auto") and translated==report and report.strip():
         return jsonify(error="Translation is temporarily unavailable. The original report has been kept.",translated=False,report=report),503
-    return jsonify(report=translated,translated=(translated!=report or language=="English"),language=language)
+    return jsonify(report=translated,object_names=translated_names,translated=(translated!=report or language=="English"),language=language)
 
 
 @app.post("/api/live-review")
