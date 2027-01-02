@@ -895,7 +895,7 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
                 app.logger.warning("Fast backup visual AI unavailable: %s",type(groq_exc).__name__)
         answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Return concise labelled key-value fields.",650)
         clean=sanitize_ewaste_review(answer)
-        return translate_report_values(clean,language) if clean.upper().startswith("NO E-WASTE DETECTED") else clean
+        return translate_report_values(clean,language)
     except Exception as exc:
         app.logger.warning("Visual AI providers unavailable; using YOLO category fallback: %s",type(exc).__name__)
         return translate_report_values(fallback_component_report(predictions,damage_evidence),language)
