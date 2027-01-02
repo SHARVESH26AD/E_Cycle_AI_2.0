@@ -49,7 +49,10 @@ def health():
         groq=groq_ready,gemini=gemini_ready,roboflow=roboflow_ready,
         damage_detection=roboflow_ready,damage_models={
             "general_surface":os.getenv("DAMAGE_MODEL_ID","yolo-ykz5j/4"),
-            "pcb_specific":os.getenv("PCB_DAMAGE_MODEL_ID","pcb-inspector-wwqtq/pcb-ryqxj-tsr64-6-yolo11n-t1")},
+            "battery_specific":os.getenv("BATTERY_DAMAGE_MODEL_ID","ai-battery-project-13sip/1"),
+            "cable_specific":os.getenv("CABLE_DAMAGE_MODEL_ID","cable-damage-fgyc1/2"),
+            "pcb_specific":os.getenv("PCB_DAMAGE_MODEL_ID","pcb-inspector-wwqtq/pcb-ryqxj-tsr64-6-yolo11n-t1"),
+            "pcb_trace_defects":os.getenv("PCB_DEFECT_MODEL_ID","pcb-defects-detection-gxn7r/1")},
         local_model=model_file.exists(),live_tracking=roboflow_ready)
 
 @app.get("/health/providers")
