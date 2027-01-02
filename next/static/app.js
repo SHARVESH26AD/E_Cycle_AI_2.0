@@ -83,7 +83,7 @@ async function loadAnalytics(){
  }catch(e){const p=document.createElement('p');p.className='muted';p.textContent=e.message;host.append(p)}
 }
 function scaledCanvas(source,maxSide=1200){const scale=Math.min(1,maxSide/Math.max(source.videoWidth||source.width,source.videoHeight||source.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round((source.videoWidth||source.width)*scale));c.height=Math.max(1,Math.round((source.videoHeight||source.height)*scale));c.getContext('2d').drawImage(source,0,0,c.width,c.height);return c}
-function addMessage(role,text,imageUrl=null){const welcome=document.querySelector('.welcome');if(welcome)welcome.remove();const el=document.createElement('div');el.className='message '+role;const body=document.createElement('div');body.textContent=text;el.append(body);if(imageUrl){const image=document.createElement('img');image.src=imageUrl;image.alt='Image attached to this message';image.className='message-image';el.append(image)}$('messages').appendChild(el);$('messages').scrollTop=$('messages').scrollHeight;return el}
+function addMessage(role,text,imageUrl=null){const welcome=document.querySelector('.welcome');if(welcome)welcome.remove();const el=document.createElement('div');el.className='message '+role;const body=document.createElement('div');body.textContent=role==='assistant'?cleanSpeechText(text):text;el.append(body);if(imageUrl){const image=document.createElement('img');image.src=imageUrl;image.alt='Image attached to this message';image.className='message-image';el.append(image)}$('messages').appendChild(el);$('messages').scrollTop=$('messages').scrollHeight;return el}
 history.slice(-30).forEach(item=>{if(item&&['user','assistant'].includes(item.role)&&typeof item.content==='string')addMessage(item.role,item.content)});
 function setRobot(text,speaking=false){$('robotSpeech').textContent=text;$('robotCompanion').classList.toggle('speaking',speaking)}
 let currentAudio=null;
@@ -139,8 +139,8 @@ $('chatForm').addEventListener('submit',async e=>{
   if(!r.ok)throw new Error(data.error||('Assistant request failed (HTTP '+r.status+').'));
   if(!data.reply)throw new Error(data.error||'The assistant returned an empty response. Please retry.');
   pending.remove();bubble.dataset.attachment=file?'sent':'none';
-  addMessage('assistant',data.reply);history.push({role:'assistant',content:data.reply});localStorage.setItem('ecycle-chat-history',JSON.stringify(history.slice(-30)));
-  speak(data.reply);setRobot(data.reply);
+  const cleanReply=cleanSpeechText(data.reply);addMessage('assistant',cleanReply);history.push({role:'assistant',content:cleanReply});localStorage.setItem('ecycle-chat-history',JSON.stringify(history.slice(-30)));
+  speak(cleanReply);setRobot(cleanReply);
   selectedImage=null;$('chatImage').value='';$('imageChip').hidden=true;$('imageChip').innerHTML='';
  }catch(err){pending.remove();addMessage('error',err.message+' Your image remains attached so you can retry.');setRobot('I could not complete that request. '+err.message)}
  finally{$('message').disabled=false;$('sendChat').disabled=false;$('message').focus();if(userImageUrl)setTimeout(()=>URL.revokeObjectURL(userImageUrl),120000)}
@@ -151,7 +151,7 @@ $('voice').addEventListener('click',()=>{
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){addMessage('error','Speech-to-text is not available in this browser. Use the latest Chrome or Edge and allow microphone access.');return}
  if(recognition){try{recognition.stop()}catch(e){}recognition=null;$('voice').classList.remove('listening');$('voice').textContent='🎙';setRobot('Voice input stopped.');return}
- recognition=new SR();recognition.lang='en-IN';recognition.interimResults=true;recognition.continuous=false;
+ recognition=new SR();recognition.lang=speechLocale(selectedSpeechLanguage());recognition.interimResults=true;recognition.continuous=false;
  $('voice').classList.add('listening');$('voice').textContent='■';setRobot('Listening in '+recognition.lang+'…');
  recognition.onresult=e=>{let finalText='',interim='';for(let i=e.resultIndex;i<e.results.length;i++){const part=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=part;else interim+=part}$('message').value=finalText||interim};
  recognition.onerror=e=>{const msg=e.error==='not-allowed'?'Microphone permission is blocked. Allow microphone access for this site.':e.error==='no-speech'?'No speech was heard. Tap the microphone and try again.':'Voice input failed ('+e.error+'). Check microphone permission and the selected language.';addMessage('error',msg)};
