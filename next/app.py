@@ -458,10 +458,12 @@ def chat():
         message="Please inspect the attached image and describe what is visible."
     if not message: return jsonify(error="Write a message first."),400
     if len(message)>7000: return jsonify(error="Message is too long."),413
+    response_language=str(data.get("language","Auto")).strip()
     if re.search(r"who.*(created|built|made|owner|creator|boss)",message,re.I):
-        return jsonify(reply="Sharvesh created me.",model="identity",provider="local")
-    instructions=("You are E BOT, Ewaste Based Object Technology, a capable and friendly English-only assistant. "
-        "Always reply in clear, natural English, even when the user writes in another language. Do not translate the conversation or switch languages. "
+        return jsonify(reply="Sharvesh created me.",model="identity",provider="local",language=response_language)
+    instructions=("You are E BOT, Ewaste Based Object Technology, a capable, friendly multilingual assistant. "
+        + ("Reply in "+response_language+" throughout this conversation. " if response_language not in ("","Auto") else "Automatically identify the language of the user's latest message and reply naturally in that same language. If the user mixes Tamil and English or another language mix, use natural code-switching. "))
+        + "Do not force English when the user is communicating in another language. "
         "Respond naturally to general questions, coding, study, science and e-waste. Never claim an image proves hidden damage, exact weight, working status or material purity. "
         "For e-waste identify wires, cables, PCBs, chips/ICs, batteries, chargers, adapters, connectors and small components by visible shape when reasonably supported; "
         "do not call an ordinary visible electronic component unidentified merely because it is small. Use 'uncertain' only when the image genuinely cannot support a name. "
@@ -486,14 +488,14 @@ def chat():
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
                 reply,model=groq_generate(contents,instructions,600)
-                return jsonify(reply=reply,model=model,provider="groq")
+                return jsonify(reply=reply,model=model,provider="groq",language=response_language)
             except Exception as groq_exc:
                 app.logger.warning("Groq chat unavailable: %s",type(groq_exc).__name__)
         reply,model=gemini_generate(contents,instructions,900)
-        return jsonify(reply=reply,model=model,provider="gemini")
+        return jsonify(reply=reply,model=model,provider="gemini",language=response_language)
     except Exception as exc:
-        app.logger.warning("Hosted chat AI unavailable; serving English local guidance: %s",type(exc).__name__)
-        return jsonify(reply=local_chat_fallback(message,context),model="local-fallback",provider="local",
+        app.logger.warning("Hosted chat AI unavailable; serving local guidance: %s",type(exc).__name__)
+        return jsonify(reply=local_chat_fallback(message,context),model="local-fallback",provider="local",language=response_language,
             notice="Hosted AI is temporarily unavailable.")
 
 _ROBOFLOW_CLIENT=None
