@@ -357,11 +357,16 @@ function initRecyclingMap(lat,lon){
  L.circleMarker([lat,lon],{radius:9,color:'#71e7df',fillColor:'#71e7df',fillOpacity:.95,weight:2}).bindPopup('Your current location').addTo(locatorMarkers);
  setTimeout(()=>recyclingMap.invalidateSize(),180);
 }
-function overpassQuery(lat,lon,radius){
- return '[out:json][timeout:25];(nwr["amenity"="recycling"](around:'+radius+','+lat+','+lon+');nwr["amenity"="waste_disposal"](around:'+radius+','+lat+','+lon+');nwr["industrial"~"recycling|scrap_yard|waste"](around:'+radius+','+lat+','+lon+');nwr["shop"~"scrap|electronics"](around:'+radius+','+lat+','+lon+');nwr["recycling:electrical"="yes"](around:'+radius+','+lat+','+lon+');nwr["recycling:small_appliances"="yes"](around:'+radius+','+lat+','+lon+'););out center tags;';
+function overpassQuery(lat,lon,radius,materials){
+ const extra=[];
+ const names=(materials||[]).join(' ').toLowerCase();
+ if(/batter|cell/.test(names))extra.push('nwr["recycling:batteries"="yes"](around:'+radius+','+lat+','+lon+');');
+ if(/pcb|circuit|copper|wire|cable|metal|connector/.test(names))extra.push('nwr["recycling:metal"="yes"](around:'+radius+','+lat+','+lon+');');
+ if(/electr|chip|circuit|board|device|computer|phone/.test(names))extra.push('nwr["recycling:electrical"="yes"](around:'+radius+','+lat+','+lon+');');
+ return '[out:json][timeout:25];(nwr["amenity"="recycling"](around:'+radius+','+lat+','+lon+');nwr["amenity"="waste_disposal"](around:'+radius+','+lat+','+lon+');nwr["industrial"~"recycling|scrap_yard|waste"](around:'+radius+','+lat+','+lon+');nwr["shop"~"scrap|electronics"](around:'+radius+','+lat+','+lon+');nwr["recycling:electrical"="yes"](around:'+radius+','+lat+','+lon+');nwr["recycling:small_appliances"="yes"](around:'+radius+','+lat+','+lon+');'+extra.join('')+');out center tags;';
 }
-async function fetchNearbyPlaces(lat,lon){
- const query=overpassQuery(lat,lon,15000);let lastError=null;
+async function fetchNearbyPlaces(lat,lon,materials){
+ const query=overpassQuery(lat,lon,15000,materials);let lastError=null;
  for(const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
   try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(query)});if(!response.ok)throw new Error('Map data source returned HTTP '+response.status);const json=await response.json();return json.elements||[]}catch(e){lastError=e}
  }
@@ -392,7 +397,9 @@ function showLocatorPlaces(elements,materials){
  $('locatorResultCount').textContent=points.length+' mapped places · 15 km search radius';
  $('mapStatus').textContent=points.length+' locations found';
  if(!points.length){const empty=document.createElement('div');empty.className='empty-result';const b=document.createElement('b');b.textContent='No matching mapped locations found';const p=document.createElement('p');p.textContent='Try a wider area or contact your local authorised e-waste collection centre. Map coverage depends on public OpenStreetMap contributions.';empty.append(b,p);host.append(empty);return}
- points.sort((a,b)=>Math.hypot(a.lat-locatorPosition.lat,a.lon-locatorPosition.lon)-Math.hypot(b.lat-locatorPosition.lat,b.lon-locatorPosition.lon));
+ const materialText=(materials||[]).join(' ').toLowerCase();
+ const rank=p=>{const text=[p.name,p.type,p.tags.recycling,p.tags.industrial,p.tags.shop].filter(Boolean).join(' ').toLowerCase();let score=0;if(/battery|batter/.test(materialText)&&/battery|hazard|recycl/.test(text))score+=4;if(/pcb|circuit|wire|cable|copper|metal|connector/.test(materialText)&&/metal|scrap|recycl/.test(text))score+=4;if(/electronic|device|computer|phone|chip/.test(materialText)&&/electronic|electrical|e-waste|recycl/.test(text))score+=5;return score};
+ points.sort((a,b)=>rank(b)-rank(a)||Math.hypot(a.lat-locatorPosition.lat,a.lon-locatorPosition.lon)-Math.hypot(b.lat-locatorPosition.lat,b.lon-locatorPosition.lon));
  points.forEach(p=>{
   const card=document.createElement('article');card.className='locator-card';
   const h=document.createElement('b');h.textContent=p.name;
@@ -415,7 +422,7 @@ async function openLocator(){
   locatorPosition=pos;initRecyclingMap(pos.lat,pos.lon);
   $('locatorMaterialSummary').textContent=materials.length?'Materials found today: '+materials.join(' · '):'No material profile yet. Scan an e-waste item to personalise results.';
   $('mapStatus').textContent='Searching public map data…';
-  const elements=await fetchNearbyPlaces(pos.lat,pos.lon);showLocatorPlaces(elements,materials);
+  const elements=await fetchNearbyPlaces(pos.lat,pos.lon,materials);showLocatorPlaces(elements,materials);
   setLocatorNotice(materials.length?'Nearby recycler candidates are listed alongside today’s detected material groups. Call ahead to confirm what they accept.':'Nearby recycling candidates are shown; scan an item first to add a material-specific profile.');
  }catch(e){locatorStarted=false;setLocatorNotice(e.message,true);$('mapStatus').textContent='Location or map search unavailable'}
 }
