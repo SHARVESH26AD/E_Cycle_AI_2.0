@@ -134,7 +134,7 @@ $('chatForm').addEventListener('submit',async e=>{
    if(!/^data:image\/(?:jpeg|png|webp);base64,/.test(dataUrl))throw new Error('Please choose a JPEG, PNG or WebP image.');
    payload.image_data=dataUrl;payload.image_name=file.name||'attached-image.jpg';
   }else if(lastCameraImage){payload.image_data=lastCameraImage}
-  history.push({role:'user',content:message});localStorage.setItem('ecycle-chat-history',JSON.stringify(history.slice(-30)));
+  history.push({role:'user',content:message});localStorage.setItem('ecycle-chat-history',JSON.stringify(history.slice(-30)));persistConversation();
   const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const raw=await r.text();let data={};try{data=raw?JSON.parse(raw):{}}catch(err){throw new Error('The server returned an unreadable response. Please retry.')};
   if(!r.ok)throw new Error(data.error||('Assistant request failed (HTTP '+r.status+').'));
@@ -470,4 +470,34 @@ fetch('/health').then(r=>r.json()).then(d=>{
  sphere.addEventListener('pointerdown',e=>{down=true;lastX=e.clientX;lastY=e.clientY;sphere.setPointerCapture(e.pointerId);sphere.classList.add('user-rotating')});
  sphere.addEventListener('pointermove',e=>{if(!down)return;ry+=(e.clientX-lastX)*.65;rx=Math.max(-70,Math.min(70,rx-(e.clientY-lastY)*.65));lastX=e.clientX;lastY=e.clientY;sphere.style.setProperty('--sphere-rx',rx+'deg');sphere.style.setProperty('--sphere-ry',ry+'deg')});
  const release=()=>{down=false;sphere.classList.remove('user-rotating')};sphere.addEventListener('pointerup',release);sphere.addEventListener('pointercancel',release);
+})();
+
+/* Named local conversation archive with rename-free automatic titles and delete controls. */
+(()=>{
+ const panel=document.querySelector('.chat-aside');if(!panel)return;
+ const wrap=document.createElement('section');wrap.className='saved-conversations';
+ const head=document.createElement('div');head.className='eyebrow';head.textContent='SAVED CONVERSATIONS';
+ const list=document.createElement('div');list.id='savedConversationList';list.className='saved-conversation-list';wrap.append(head,list);panel.append(wrap);
+ let sessions=[];try{sessions=JSON.parse(localStorage.getItem('ecycle-conversations')||'[]')}catch(e){sessions=[]}
+ window.persistConversation=()=>{
+  if(!Array.isArray(history)||!history.length)return;
+  let id=window.currentConversationId;
+  if(!id){id='chat-'+Date.now();window.currentConversationId=id}
+  const first=history.find(x=>x.role==='user'&&x.content);
+  const title=(first?.content||'New conversation').replace(/\s+/g,' ').slice(0,38);
+  const entry={id,title,updatedAt:Date.now(),messages:history.slice(-60)};
+  const index=sessions.findIndex(x=>x.id===id);if(index>=0)sessions[index]=entry;else sessions.unshift(entry);
+  sessions=sessions.slice(0,40);localStorage.setItem('ecycle-conversations',JSON.stringify(sessions));draw();
+ };
+ function draw(){list.innerHTML='';if(!sessions.length){const p=document.createElement('p');p.textContent='Your chats are saved automatically here.';list.append(p);return}
+  sessions.forEach(item=>{const row=document.createElement('div');row.className='saved-conversation-row';
+   const open=document.createElement('button');open.type='button';open.className='saved-conversation-open';open.textContent=item.title||'Conversation';open.title='Open saved conversation';
+   open.addEventListener('click',()=>{history.splice(0,history.length,...(item.messages||[]));window.currentConversationId=item.id;localStorage.setItem('ecycle-chat-history',JSON.stringify(history));const host=$('messages');host.innerHTML='';history.forEach(m=>addMessage(m.role,m.content));});
+   const del=document.createElement('button');del.type='button';del.className='saved-conversation-delete';del.textContent='×';del.title='Delete conversation';del.setAttribute('aria-label','Delete '+(item.title||'conversation'));
+   del.addEventListener('click',()=>{sessions=sessions.filter(x=>x.id!==item.id);localStorage.setItem('ecycle-conversations',JSON.stringify(sessions));if(window.currentConversationId===item.id){window.currentConversationId=null;history.length=0;localStorage.removeItem('ecycle-chat-history')}draw()});
+   row.append(open,del);list.append(row);
+  });
+ }
+ draw();
+ $('clearChat')?.addEventListener('click',()=>{window.currentConversationId=null;draw()});
 })();
