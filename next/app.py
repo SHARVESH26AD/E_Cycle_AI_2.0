@@ -874,7 +874,10 @@ def live_review():
             ai_review=state.get("ai_review") or ""
             ai_at=float(state.get("ai_at",0))
             ai_signature=state.get("ai_signature",signature)
-            review=ai_review or (fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame.")
+            if ai_changed:
+                review=fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+            else:
+                review=ai_review or (fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame.")
         result={"review":review,"damage_evidence":damage_evidence,"predictions":ewaste_predictions,
             "review_type":"E-waste YOLO + per-component damage checks; hosted visual AI refreshes less often to protect provider quotas; indicative INR estimates"}
         _VISUAL_REVIEW_STATE[user_key]={"at":now,"signature":signature,"response":result,
