@@ -788,6 +788,39 @@ def sanitize_ewaste_review(review):
         return "\n\n".join(kept)
     return "NO E-WASTE DETECTED: No electronic item was confidently identified. No non-electronic item was priced."
 
+def translate_report_values(report, language):
+    """Translate fallback field values while preserving English parser labels, object names and INR amounts."""
+    codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr",
+           "Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
+    code=codes.get(str(language or "English"))
+    if not code or not report:
+        return report
+    lines=str(report).splitlines()
+    positions=[]; values=[]
+    translatable={"DESCRIPTION","VISIBLE DAMAGE","DAMAGE LOCATION","VISUAL CONDITION","RECOVERY DECISION","WHAT TO CHECK NEXT"}
+    for i,line in enumerate(lines):
+        m=re.match(r"^(\s*(?:\d+\.\s*)?)([A-Z][A-Z /()_-]+):\s*(.*)$",line)
+        if m and m.group(2).strip() in translatable and m.group(3).strip():
+            positions.append((i,m.group(1),m.group(2).strip()))
+            values.append(m.group(3).strip())
+    if not values:
+        return report
+    try:
+        import requests
+        response=requests.get("https://translate.googleapis.com/translate_a/single",
+            params={"client":"gtx","sl":"auto","tl":code,"dt":"t","q":"\n".join(values)},timeout=(3,6))
+        response.raise_for_status()
+        translated="".join(part[0] for part in response.json()[0] if part and part[0])
+        translated_values=translated.split("\n")
+        if len(translated_values)!=len(values):
+            return report
+        for (index,prefix,key),value in zip(positions,translated_values):
+            lines[index]=prefix+key+": "+value.strip()
+        return "\n".join(lines)
+    except Exception as exc:
+        app.logger.warning("Fallback report translation unavailable: %s",type(exc).__name__)
+        return report
+
 def component_review(image_path, predictions, damage_evidence=None, language="English"):
     """Multimodal Gemini visual review; no OpenAI calls."""
     if not (os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY") or "").strip(): return None
@@ -827,7 +860,7 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
         return sanitize_ewaste_review(answer)
     except Exception as exc:
         app.logger.warning("Visual AI providers unavailable; using YOLO category fallback: %s",type(exc).__name__)
-        return fallback_component_report(predictions,damage_evidence)
+        return translate_report_values(fallback_component_report(predictions,damage_evidence),language)
 
 
 @app.post("/api/live-review")
@@ -853,7 +886,7 @@ def live_review():
             cached["predictions"]=ewaste_predictions
             cached["throttled"]=True
             return jsonify(cached)
-        quick=fallback_component_report(ewaste_predictions,[]) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+        quick=translate_report_values(fallback_component_report(ewaste_predictions,[]),language) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
         return jsonify(review=quick,damage_evidence=[],predictions=ewaste_predictions,throttled=True,
             review_type="Fast e-waste YOLO estimate; detailed vision/damage refresh is rate-limited")
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f:
@@ -866,7 +899,7 @@ def live_review():
         if run_visual_ai:
             review=component_review(path,ewaste_predictions,damage_evidence,language)
             if not review:
-                review=fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+                review=translate_report_values(fallback_component_report(ewaste_predictions,damage_evidence),language) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
             ai_review=review
             ai_at=now
             ai_signature=signature
@@ -875,7 +908,7 @@ def live_review():
             ai_at=float(state.get("ai_at",0))
             ai_signature=state.get("ai_signature",signature)
             if ai_changed:
-                review=fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+                review=translate_report_values(fallback_component_report(ewaste_predictions,damage_evidence),language) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
             else:
                 review=ai_review or (fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame.")
         result={"review":review,"damage_evidence":damage_evidence,"predictions":ewaste_predictions,
@@ -927,7 +960,7 @@ def analyze():
             save_scan("local-yolo",predictions,quality,notice)
             damage_evidence=roboflow_damage_review(path,predictions)
             components=component_review(path,predictions,damage_evidence,request.form.get("language","English"))
-            if not components: components=fallback_component_report(predictions,damage_evidence)
+            if not components: components=translate_report_values(fallback_component_report(predictions,damage_evidence),request.form.get("language","English"))
             return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice,component_insights=components,damage_evidence=damage_evidence,recovery_value=None)
         key=os.getenv("ROBOFLOW_API_KEY")
         if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
@@ -937,7 +970,7 @@ def analyze():
         save_scan("roboflow",preds,quality,notice)
         damage_evidence=roboflow_damage_review(path,preds)
         components=component_review(path,preds,damage_evidence,request.form.get("language","English"))
-        if not components: components=fallback_component_report(preds,damage_evidence)
+        if not components: components=translate_report_values(fallback_component_report(preds,damage_evidence),request.form.get("language","English"))
         return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice=notice,component_insights=components,damage_evidence=damage_evidence,recovery_value=None)
     except Exception:
         return jsonify(error="Image analysis failed. Try a clearer, well-lit image."),500
