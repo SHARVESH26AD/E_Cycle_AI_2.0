@@ -77,6 +77,10 @@ function renderResult(d){
   field(grid,'RECOVERY DECISION',read(chunk,/(?:CONDITION \/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\s*[:—-]\s*([^\n]+)/i,'Likely recyclable pending inspection; reusable only after function and safety tests.'));
   field(grid,'BEFORE DAMAGE VALUE',read(chunk,/(?:BEFORE DAMAGE VALUE|ORIGINAL\/NEW REPLACEMENT VALUE IN INDIA|NEW \/ REPLACEMENT INDICATIVE VALUE|BEFORE VALUE)\s*[:—-]\s*([^\n]+)/i,'₹100–₹10,000 indicative intact-condition estimate'));
   field(grid,'AFTER DAMAGE VALUE',read(chunk,/(?:AFTER DAMAGE VALUE|CURRENT CONDITION-ADJUSTED RESALE VALUE|CONDITION-ADJUSTED RESALE INDICATIVE RANGE|AFTER VALUE|RECOVERY VALUE)\s*[:—-]\s*([^\n]+)/i,'₹0–₹2,000 indicative current-condition estimate'));
+  const damageEvidence=(Array.isArray(d.damage_evidence)?d.damage_evidence[i]:null);
+  field(grid,'YOLO DAMAGE MODEL',damageEvidence?.model_status||'Per-component damage model result pending.');
+  field(grid,'YOLO DAMAGE FINDINGS',damageEvidence?.summary||'No per-component damage-model result received yet.');
+  field(grid,'DAMAGE MODEL REGION',damageEvidence?.location||'Not model-localised yet.');
   card.append(grid);const meta=document.createElement('p');meta.className='inspection-meta';meta.textContent='Track '+(p.track_id??'—')+(p.frame_time?' · '+p.frame_time:'')+(p.view?' · '+p.view:'')+' · Indicative values, not a buyer quote.';card.append(meta);parent.append(card);
  };
  if(predictions.length)predictions.slice(0,20).forEach((p,i)=>draw(p,i,host));
@@ -106,8 +110,8 @@ async function requestLiveReview(blob,d,signature){
  try{
   const r=await fetch('/api/live-review',{method:'POST',body:fd});const raw=await r.text();let result={};try{result=raw?JSON.parse(raw):{}}catch(parseError){result={error:'The visual review server returned an unreadable response.'}};
   if(!r.ok)throw new Error(result.error||'AI visual review unavailable');
-  d.component_insights=result.review;lastDetection=d;renderResult(d);
-  $('liveStatus').textContent='YOLO checks continue about every 2 seconds; Gemini independently reviews frames about every 20 seconds, including frames with no YOLO detections. Object identity and ₹ values remain confidence-qualified estimates.';
+  d.component_insights=result.review;d.damage_evidence=result.damage_evidence||[];lastDetection=d;renderResult(d);
+  $('liveStatus').textContent='YOLO object checks run about every 2 seconds; Groq/Gemini vision and per-component damage YOLO review run about every 8 seconds, depending on model response time. Object identity and ₹ values remain confidence-qualified estimates.';
  }catch(e){
   d.component_insights=localYoloValueFallback(d.predictions)+'\n\nVisual AI review unavailable: '+e.message;
   lastDetection=d;renderResult(d);
@@ -141,7 +145,7 @@ $('saveSettings').addEventListener('click',()=>{const language=$('defaultLanguag
 $('clearChat').addEventListener('click',()=>{history.length=0;localStorage.removeItem('ecycle-chat-history');$('messages').innerHTML='';const w=document.createElement('div');w.className='welcome';const mark=document.createElement('div');mark.className='welcome-mark';mark.textContent='✦';const title=document.createElement('h2');title.textContent='What would you like to explore?';const desc=document.createElement('p');desc.textContent="I'm here for your questions, ideas, and e-waste analysis.";const picks=document.createElement('div');picks.className='suggestions';['How does e-waste recycling work?','Explain the components in a laptop.','Help me understand YOLO tracking.'].forEach(label=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{$('message').value=label;$('message').focus()};picks.append(b)});w.append(mark,title,desc,picks);$('messages').append(w);setRobot('A fresh conversation. What shall we explore?')});
 $('refreshHistory').addEventListener('click',loadScanHistory);
 $('settingsSpeak').addEventListener('change',e=>{speakReplies=e.target.checked});
-fetch('/health').then(r=>r.json()).then(d=>{if(!d.chat){$('liveStatus').textContent='Camera preview and capture are ready. Add the AI provider key to enable conversational responses.';document.querySelector('.chat-top small').textContent='AI provider key required'}if(d.roboflow){$('liveStatus').textContent='Roboflow hosted e-waste model connected. Live detection and tracking run every 2 seconds while camera is active.';setInterval(trackFrame,2000)}else $('liveStatus').textContent+=' Add ROBOFLOW_API_KEY in Render to activate hosted-model detection and live tracking.'}).catch(()=>{});
+fetch('/health').then(r=>r.json()).then(d=>{if(!d.chat){$('liveStatus').textContent='Camera preview is ready. Add a Groq or Gemini provider key to enable AI conversation.';document.querySelector('.chat-top small').textContent='AI provider key required'}else{document.querySelector('.chat-top small').textContent=(d.ai_provider||'AI')+' · configured';if(d.groq)$('liveStatus').textContent='Groq AI is configured for chat and vision. Run /health/providers to validate the key and selected models.'}if(d.roboflow){if(d.damage_detection)$('liveStatus').textContent+=' Per-component damage YOLO models are configured; detections are experimental and need visual confirmation.';setInterval(trackFrame,2000)}else $('liveStatus').textContent+=' Add ROBOFLOW_API_KEY in Render to activate live object and damage detection.'}).catch(()=>{});
 
 /* Subtle pointer-reactive 3D depth on interactive surfaces. */
 (function(){
