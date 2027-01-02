@@ -1276,6 +1276,7 @@ def live_review():
             evidence_by_track={str(p.get("track_id")):e for p,e in zip(old_predictions,old_evidence)}
             cached["predictions"]=ewaste_predictions
             cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached evidence; refresh due shortly","summary":"No visible crack, burn, swelling or corrosion was confirmed in the latest stored image; this is not proof of an undamaged item.","location":"No damaged region was localised in the latest stored image; inspect edges and connectors closely."}) for p in ewaste_predictions]
+            attach_damage_metadata(cached["predictions"],cached["damage_evidence"])
             cached["throttled"]=True
             return jsonify(cached)
         quick=translate_report_values(fallback_component_report(ewaste_predictions,[]),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language)
@@ -1285,6 +1286,7 @@ def live_review():
         request.files["image"].save(f.name); path=f.name
     try:
         damage_evidence=roboflow_damage_review(path,ewaste_predictions)
+        attach_damage_metadata(ewaste_predictions,damage_evidence)
         ai_elapsed=now-float(state.get("ai_at",0))
         ai_changed=signature!=state.get("ai_signature")
         run_visual_ai=(not state.get("ai_review")) or ai_elapsed>=120 or (ai_changed and ai_elapsed>=60)
