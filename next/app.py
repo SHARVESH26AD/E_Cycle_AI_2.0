@@ -402,7 +402,7 @@ def roboflow_ensemble(image_path):
     configured=os.getenv("ROBOFLOW_MODEL_IDS","").strip()
     model_ids=[primary]+([x.strip() for x in configured.split(",") if x.strip()] if configured else [])
     # Broad coverage includes appliance/accessory labels, while the component model adds small PCB parts.
-    model_ids += ["e-waste-alwua/5","e-waste-ojvb8/3"]
+    model_ids += ["e-waste-alwua/5","e-waste-ojvb8/3","e-waste-detection-model/5"]
     model_ids=list(dict.fromkeys(x for x in model_ids if x))[:4]
     global _ROBOFLOW_CLIENT
     key=(os.getenv("ROBOFLOW_API_KEY") or "").strip()
@@ -658,7 +658,7 @@ def track():
         items=assign_track_ids(raw.get("predictions",[]))
         app.logger.info("Live e-waste YOLO frame: %d e-waste detections; ensemble=%s",len(items),ensemble_used)
         return jsonify(provider="roboflow-ewaste-ensemble",predictions=items,tracking=True,
-                       specialist_models=["e-waste-dataset-r0ojc/43","e-waste-alwua/5","e-waste-ojvb8/3"],
+                       specialist_models=["e-waste-dataset-r0ojc/43","e-waste-alwua/5","e-waste-ojvb8/3","e-waste-detection-model/5"],
                        ensemble=ensemble_used,tracking_method="IoU association across e-waste specialist models",
                        verification="General person/object detections are excluded from e-waste results. Only recognised electronic-device and component labels are displayed.")
     except Exception as exc:
