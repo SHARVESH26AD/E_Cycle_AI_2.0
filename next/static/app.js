@@ -17,22 +17,44 @@ function detectVoiceLanguage(text,selected='Auto'){
  return browser.startsWith('ta')?'ta-IN':browser.startsWith('hi')?'hi-IN':browser.startsWith('te')?'te-IN':browser.startsWith('kn')?'kn-IN':browser.startsWith('ml')?'ml-IN':browser.startsWith('bn')?'bn-IN':browser.startsWith('mr')?'mr-IN':browser.startsWith('es')?'es-ES':browser.startsWith('fr')?'fr-FR':browser.startsWith('ar')?'ar-SA':browser.startsWith('zh')?'zh-CN':browser.startsWith('ja')?'ja-JP':'en-IN';
 }
 function cleanSpeechText(value){return String(value||'').replace(/!\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' ').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/^\s*[-*+]\s+/gm,'').replace(/^\s*[-*_]{3,}\s*$/gm,' ').replace(/^\s*>\s?/gm,'').replace(/\\([*_\x60#])/g,'$1').replace(/\*{1,3}|_{1,3}|~~|\x60{1,3}/g,'').replace(/[>#|{}\[\]<>\\^~]/g,' ').replace(/&(?:nbsp|amp|lt|gt|quot);/gi,' ').replace(/\s+/g,' ').trim();}
+function browserSpeak(text,lang){
+ if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined')return false;
+ const map={'தமிழ்':'ta-IN','हिन्दी':'hi-IN','తెలుగు':'te-IN','ಕನ್ನಡ':'kn-IN','മലയാളം':'ml-IN','বাংলা':'bn-IN','मराठी':'mr-IN','English':'en-IN','Español':'es-ES','Français':'fr-FR','العربية':'ar-SA','中文':'zh-CN','日本語':'ja-JP'};
+ const target=map[lang]||detectVoiceLanguage(text,lang),u=new SpeechSynthesisUtterance(text);u.lang=target;u.rate=1.0;
+ const voices=window.speechSynthesis.getVoices(),prefix=target.split('-')[0].toLowerCase(),v=voices.find(x=>x.lang.toLowerCase()===target.toLowerCase())||voices.find(x=>x.lang.toLowerCase().startsWith(prefix));
+ if(!v)return false;
+ u.voice=v;u.onstart=()=>setRobot(text,true);u.onend=()=>setRobot('E BOT · Voice reply complete');u.onerror=()=>setRobot('The '+target+' voice failed on this device.');
+ window.speechSynthesis.resume();window.speechSynthesis.speak(u);return true;
+}
 async function speak(text){
  if(!speakReplies||!text)return;text=cleanSpeechText(text);if(!text)return;
  window.speechSynthesis?.cancel();if(currentAudio){currentAudio.pause();currentAudio=null}
  const selected=$('speechLanguage')?.value||'Follow reply',replyLang=$('language')?.value||'Auto',lang=selected==='Follow reply'?replyLang:selected;
- let speechText=text;
- try{const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:lang})});
-  if(r.ok){const blob=await r.blob();if(blob.size){const url=URL.createObjectURL(blob);currentAudio=new Audio(url);currentAudio.onplay=()=>setRobot(speechText,true);currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};await currentAudio.play();return}}
-  const failure=await r.json().catch(()=>({}));if(failure.translation_required||failure.fallback==='unavailable'){setRobot(failure.error||'The selected-language voice is unavailable. No English voice was substituted.');return}if(failure.speech_text)speechText=failure.speech_text;
- }catch(e){console.warn('Cloud voice request failed:',e.message);setRobot('Cloud voice connection failed. No English voice will be used as a substitute.');return}
- if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined'){setRobot('Cloud voice unavailable and this browser has no speech engine.');return}
- const map={'தமிழ்':'ta-IN','हिन्दी':'hi-IN','తెలుగు':'te-IN','ಕನ್ನಡ':'kn-IN','മലയാളം':'ml-IN','বাংলা':'bn-IN','मराठी':'mr-IN','English':'en-IN','Español':'es-ES','Français':'fr-FR','العربية':'ar-SA','中文':'zh-CN','日本語':'ja-JP'};
- const target=map[lang]||detectVoiceLanguage(speechText,lang),u=new SpeechSynthesisUtterance(speechText);u.lang=target;u.rate=1.02;
- const voices=window.speechSynthesis.getVoices(),prefix=target.split('-')[0].toLowerCase(),v=voices.find(x=>x.lang.toLowerCase()===target.toLowerCase())||voices.find(x=>x.lang.toLowerCase().startsWith(prefix));
- if(!v){setRobot('No installed '+target+' voice is available. The cloud voice service also failed; no English substitute was played.');return}
- u.voice=v;u.onstart=()=>setRobot(speechText,true);u.onend=()=>setRobot('E BOT · Voice reply complete');u.onerror=()=>setRobot('The '+target+' voice failed on this device.');
- window.speechSynthesis.resume();window.speechSynthesis.speak(u);
+ let speechText=text,cloudFailed=false;
+ try{
+  const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:lang})});
+  if(r.ok){
+   const blob=await r.blob();
+   if(blob.size){
+    const url=URL.createObjectURL(blob);currentAudio=new Audio(url);
+    currentAudio.onplay=()=>setRobot('Speaking in '+(lang==='Auto'?'the detected reply language':lang),true);
+    currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};
+    try{await currentAudio.play();return}catch(playError){console.warn('Cloud audio playback was blocked:',playError.name);currentAudio=null;URL.revokeObjectURL(url);cloudFailed=true}
+   }
+  }else{
+   const failure=await r.json().catch(()=>({}));
+   if(failure.translation_required||failure.fallback==='unavailable'){setRobot(failure.error||'The selected-language voice is unavailable. No English voice was substituted.');return}
+   if(failure.speech_text)speechText=cleanSpeechText(failure.speech_text);
+   cloudFailed=true;
+  }
+ }catch(e){console.warn('Cloud voice request failed:',e.message);cloudFailed=true}
+ const scriptRanges={'தமிழ்':/[\u0B80-\u0BFF]/,'हिन्दी':/[\u0900-\u097F]/,'తెలుగు':/[\u0C00-\u0C7F]/,'ಕನ್ನಡ':/[\u0C80-\u0CFF]/,'മലയാളം':/[\u0D00-\u0D7F]/,'বাংলা':/[\u0980-\u09FF]/,'मराठी':/[\u0900-\u097F]/,'العربية':/[\u0600-\u06FF]/,'中文':/[\u4E00-\u9FFF]/,'日本語':/[\u3040-\u30FF\u4E00-\u9FFF]/};
+ const targetLang=lang==='Follow reply'?'Auto':lang;
+ if(targetLang!=='Auto'&&targetLang!=='English'&&scriptRanges[targetLang]&&!scriptRanges[targetLang].test(speechText)){
+  setRobot('The '+targetLang+' translation or voice service is unavailable. I did not substitute English speech.');return;
+ }
+ if(browserSpeak(speechText,targetLang))return;
+ setRobot(cloudFailed?'Cloud voice failed and no matching installed device voice is available.':'No matching voice is installed on this device.');
 }
 const robotFace=$('robotCompanion');robotFace.addEventListener('pointermove',e=>{const r=robotFace.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate('+Math.max(-4,Math.min(4,x*9))+'px,'+Math.max(-3,Math.min(3,y*7))+'px)')});robotFace.addEventListener('pointerleave',()=>robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate(0,0)'));
 const robotGestures=['gesture-wave','gesture-thumb','gesture-point','gesture-nod','gesture-shake'];let gestureIndex=0;setInterval(()=>{const robot=$('robotCompanion');robotGestures.forEach(x=>robot.classList.remove(x));const gesture=robotGestures[gestureIndex++%robotGestures.length];robot.classList.add(gesture);setTimeout(()=>robot.classList.remove(gesture),1300)},6500);
