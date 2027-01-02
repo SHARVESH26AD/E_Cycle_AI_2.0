@@ -111,8 +111,8 @@ $('speakToggle').addEventListener('click',()=>{speakReplies=!speakReplies;$('spe
 
 document.querySelectorAll('.suggestions button').forEach(b=>b.addEventListener('click',()=>{$('message').value=b.textContent;$('message').focus()}));
 $('chatForm').addEventListener('submit',async e=>{
- e.preventDefault();const message=$('message').value.trim();if(!message)return;
- const file=selectedImage;const userImageUrl=file?URL.createObjectURL(file):null;
+ e.preventDefault();const file=selectedImage;const message=$('message').value.trim()||(file?'Please inspect the attached image and describe what is visible.':'');if(!message)return;
+ const userImageUrl=file?URL.createObjectURL(file):null;
  const bubble=addMessage('user',message,userImageUrl);
  $('message').value='';$('message').disabled=true;$('sendChat').disabled=true;
  const pending=addMessage('assistant','Thinking…');pending.style.opacity='.65';
