@@ -365,16 +365,16 @@ def canonical_ewaste_label(label):
     """Map public e-waste model taxonomies to useful component names; reject generic objects and people."""
     s=re.sub(r"[_\-]+"," ",str(label or "").lower()).strip()
     rules=[
+        (r"\b(charger|charging|adapter|laptopadapter|power supply|battery charger|cable charger|phone charger)\b","Charger / adapter"),
         (r"\b(wire|wires|cable|cables|cord|cords|jumper|patch cord|internet cable)\b","Wire / cable"),
-        (r"\b(plug|socket|connector|charging port|port board|extension|power strip)\b","Plug / connector"),
-        (r"\b(charger|charging|adapter|laptopadapter|power supply|battery charger)\b","Charger / adapter"),
+        (r"\b(plug|socket|connector|charging port|port board|extension|power strip|extension board)\b","Plug / connector"),
         (r"\b(battery|batteries|cell battery|button cell|coin cell|dry cell|cylindrical battery|lithium|lead acid|alkaline|phone battery|laptop battery|9v|aa battery|aaa battery|power bank|battery pack)\b","Battery"),
         (r"\b(pcb|printed circuit|motherboard|circuit board|charging port board|development board)\b","PCB / circuit board"),
         (r"\b(ic|chip|processor|cpu|transistor|semiconductor|microcontroller)\b","IC / chip / processor"),
         (r"\b(ram|memory|memory card|sd card)\b","RAM / memory"),
         (r"\b(hdd|hard disk|ssd|storage|flash drive|pendrive|usb drive)\b","Storage / drive"),
-        (r"\b(capacitor|capacitors|resistor|resistors|diode|inductor|relay|fuse|led|transistor|component)\b","Electronic component"),
-        (r"\b(keyboard|mouse|monitor|screen|display|laptop|notebook|desktop|computer|smart phone|smartphone|mobile|phone|tablet|router|network switch|printer|scanner|television|tv|camera|speaker|headphone|earphone|remote control|microwave|refrigerator|fridge|washing machine|air conditioner|fan|motor|iron|kettle|toaster|blender|appliance|electronic waste|e waste)\b","Electronic device / appliance"),
+        (r"\b(capacitor|capacitors|resistor|resistors|diode|inductor|relay|fuse|led|transistor|component|switch|circuit breaker|voltage regulator|heatsink|heat sink|jumper wire)\b","Electronic component"),
+        (r"\b(keyboard|mouse|monitor|screen|display|laptop|notebook|desktop|computer|smart phone|smartphone|mobile|phone|tablet|router|network switch|printer|scanner|television|tv|camera|speaker|headphone|earphone|headset|remote control|microphone|webcam|mic|bulb|lamp|cfl|fluorescent|light bulb|microwave|refrigerator|fridge|washing machine|air conditioner|fan|motor|iron|kettle|toaster|blender|ups|inverter|transformer|power backup|appliance|electronic waste|e waste)\b","Electronic device / appliance"),
     ]
     for pattern,canonical in rules:
         if re.search(pattern,s):
@@ -386,7 +386,7 @@ def canonical_ewaste_label(label):
                     "phone":"Mobile phone","tablet":"Tablet","router":"Router","network switch":"Network switch",
                     "printer":"Printer","scanner":"Scanner","television":"Television","tv":"Television",
                     "camera":"Camera","speaker":"Speaker","headphone":"Headphones","earphone":"Earphones",
-                    "remote control":"Remote control","microwave":"Microwave","refrigerator":"Refrigerator",
+                    "remote control":"Remote control","microphone":"Microphone","webcam":"Webcam","mic":"Microphone","headset":"Headset","bulb":"Bulb / lamp","lamp":"Bulb / lamp","cfl":"CFL bulb","fluorescent":"Fluorescent lamp","light bulb":"Bulb / lamp","ups":"UPS","inverter":"Inverter","transformer":"Transformer","power backup":"Power backup","microwave":"Microwave","refrigerator":"Refrigerator",
                     "fridge":"Refrigerator","washing machine":"Washing machine","air conditioner":"Air conditioner",
                     "fan":"Fan","motor":"Motor","iron":"Electric iron","kettle":"Electric kettle",
                     "toaster":"Toaster","blender":"Blender","appliance":"Electronic appliance",
