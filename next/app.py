@@ -398,19 +398,19 @@ def canonical_ewaste_label(label):
         (r"\b(ram|memory|memory card|sd card)\b","RAM / memory"),
         (r"\b(hdd|hard disk|ssd|storage|flash drive|pendrive|usb drive)\b","Storage / drive"),
         (r"\b(capacitor|capacitors|capacitator|resistor|resistors|diode|inductor|relay|fuse|led|transistor|component|switch|circuit breaker|voltage regulator|heatsink|heat sink|jumper wire)\b","Electronic component"),
-        (r"\b(keyboard|mouse|monitor|screen|display|laptop|notebook|desktop|computer|smart phone|smartphone|cellphone|mobile|phone|feature phone|iphone|nokia|samsung|tablet|router|network switch|printer|scanner|television|tv|camera|speaker|headphone|earphone|headset|remote control|remote|microphone|webcam|mic|bulb|lamp|cfl|fluorescent|light bulb|microwave|refrigerator|fridge|washing machine|air conditioner|fan|motor|iron|kettle|toaster|blender|ups|inverter|transformer|power backup|hair dryer|blow dry machine|water heater|radio|dvd player|gaming device|appliance|electronic waste|e waste)\b","Electronic device / appliance"),
+        (r"\b(keyboard|mouse|monitor|screen|display|laptop|notebook|desktop|computer|smart phone|smartphone|cellphone|mobile|phone|feature phone|iphone|nokia|samsung|tablet|router|network switch|printer|scanner|television|tv|camera|speaker|headphone|earphone|headset|remote control|remote|microphone|webcam|mic|bulb|lamp|cfl|fluorescent|light bulb|microwave|refrigerator|fridge|washing machine|air conditioner|fan|motor|iron|kettle|toaster|blender|ups|inverter|transformer|power backup|hair dryer|blow dry machine|water heater|radio|dvd player|gaming device|blood pressure monitor|boiler|ceiling fan|coffee machine|dishwasher|electric bicycle|electric guitar|exhaust fan|freezer|glucose meter|music player|neon sign|photovoltaic panel|projector|server|smart watch|smoke detector|soldering iron|stove|vacuum cleaner|tumble dryer|telephone set|appliance|electronic waste|e waste)\b","Electronic device / appliance"),
     ]
     for pattern,canonical in rules:
         if re.search(pattern,s):
             if canonical=="Electronic device / appliance":
                 exact={
-                    "keyboard":"Keyboard","mouse":"Computer mouse","monitor":"Monitor","screen":"Screen / display",
+                    "keyboard":"Keyboard","computer keyboard":"Keyboard","mouse":"Computer mouse","computer mouse":"Computer mouse","monitor":"Monitor","flat panel monitor":"Monitor","crt monitor":"CRT monitor","screen":"Screen / display",
                     "display":"Screen / display","laptop":"Laptop","notebook":"Laptop","desktop":"Desktop computer",
-                    "computer":"Computer","smart phone":"Smartphone","smartphone":"Smartphone","mobile":"Mobile phone",
+                    "computer":"Computer","desktop pc":"Desktop computer","desktop":"Desktop computer","smart phone":"Smartphone","smartphone":"Smartphone","mobile":"Mobile phone",
                     "phone":"Mobile phone","tablet":"Tablet","router":"Router","network switch":"Network switch",
-                    "printer":"Printer","scanner":"Scanner","television":"Television","tv":"Television",
+                    "printer":"Printer","scanner":"Scanner","television":"Television","tv":"Television","flat panel tv":"Television","crt tv":"CRT television",
                     "camera":"Camera","speaker":"Speaker","headphone":"Headphones","earphone":"Earphones",
-                    "remote control":"Remote control","microphone":"Microphone","webcam":"Webcam","mic":"Microphone","headset":"Headset","bulb":"Bulb / lamp","lamp":"Bulb / lamp","cfl":"CFL bulb","fluorescent":"Fluorescent lamp","light bulb":"Bulb / lamp","ups":"UPS","inverter":"Inverter","transformer":"Transformer","power backup":"Power backup","microwave":"Microwave","refrigerator":"Refrigerator",
+                    "remote control":"Remote control","microphone":"Microphone","webcam":"Webcam","mic":"Microphone","headset":"Headset","blood pressure monitor":"Blood pressure monitor","boiler":"Boiler","ceiling fan":"Ceiling fan","coffee machine":"Coffee machine","dishwasher":"Dishwasher","electric bicycle":"Electric bicycle","electric guitar":"Electric guitar","exhaust fan":"Exhaust fan","freezer":"Freezer","glucose meter":"Glucose meter","music player":"Music player","neon sign":"Neon sign","photovoltaic panel":"Photovoltaic panel","projector":"Projector","server":"Server","smart watch":"Smart watch","smoke detector":"Smoke detector","soldering iron":"Soldering iron","stove":"Electric stove","vacuum cleaner":"Vacuum cleaner","tumble dryer":"Tumble dryer","telephone set":"Telephone set","bulb":"Bulb / lamp","lamp":"Bulb / lamp","cfl":"CFL bulb","fluorescent":"Fluorescent lamp","light bulb":"Bulb / lamp","ups":"UPS","inverter":"Inverter","transformer":"Transformer","power backup":"Power backup","microwave":"Microwave","refrigerator":"Refrigerator",
                     "fridge":"Refrigerator","washing machine":"Washing machine","air conditioner":"Air conditioner",
                     "fan":"Fan","motor":"Motor","iron":"Electric iron","kettle":"Electric kettle",
                     "toaster":"Toaster","blender":"Blender","appliance":"Electronic appliance",
@@ -733,6 +733,16 @@ def fallback_component_report(predictions, damage_evidence=None):
         (("screen","monitor","display"),"Screen / display","₹1,000–₹30,000","₹0–₹4,000"),
         (("fan","motor"),"Motor / fan","₹300–₹8,000","₹20–₹1,500"),
         (("connector","plug","socket"),"Connector / plug","₹20–₹800","₹0–₹100"),
+        (("keyboard","mouse"),"Keyboard / mouse","₹200–₹5,000","₹10–₹500"),
+        (("router","network switch","modem"),"Router / network switch","₹500–₹10,000","₹20–₹1,000"),
+        (("printer","scanner"),"Printer / scanner","₹2,000–₹40,000","₹50–₹3,000"),
+        (("speaker","headphone","earphone","headset"),"Speaker / headphones","₹200–₹15,000","₹10–₹1,500"),
+        (("camera","webcam"),"Camera","₹1,000–₹50,000","₹50–₹5,000"),
+        (("remote",),"Remote control","₹100–₹2,000","₹10–₹200"),
+        (("ups","inverter"),"UPS / inverter","₹2,000–₹30,000","₹100–₹5,000"),
+        (("bulb","lamp","cfl"),"Bulb / lamp","₹50–₹1,000","₹0–₹100"),
+        (("tv","television"),"Television","₹5,000–₹1,00,000","₹200–₹8,000"),
+        (("refrigerator","fridge"),"Refrigerator","₹10,000–₹80,000","₹500–₹8,000"),
         (("capacitor","resistor","component"),"Electronic component","₹1–₹500","₹0–₹50")]
     reports=[]
     for n,item in enumerate(predictions[:20],1):
