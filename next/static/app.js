@@ -407,8 +407,8 @@ function showLocatorPlaces(elements,materials){
  locatorData=points;
  if(locatorMarkers&&window.L){
   locatorMarkers.clearLayers();
-  if(locatorPosition)L.marker([locatorPosition.lat,locatorPosition.lon],{icon:L.divIcon({className:'',html:'<div class=\"locator-user-icon\"></div>',iconSize:[22,22],iconAnchor:[11,11] }),zIndexOffset:1000}).bindPopup('<b>Your location</b><br>Yellow marker').addTo(locatorMarkers);
-  points.forEach(p=>L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',html:'<div class=\"locator-facility-icon\"></div>',iconSize:[25,25],iconAnchor:[12,22]})}).bindPopup('<b>'+escapeHtml(p.name)+'</b><br>'+escapeHtml(p.type)).addTo(locatorMarkers));
+  if(locatorPosition)L.marker([locatorPosition.lat,locatorPosition.lon],{icon:L.divIcon({className:'',html:'<div class=\"locator-user-icon\"></div>',iconSize:[34,34],iconAnchor:[17,17] }),zIndexOffset:1000}).bindPopup('<b>Your location</b><br>Yellow marker').addTo(locatorMarkers);
+  points.forEach(p=>{const maps='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.lat+','+p.lon);L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',html:'<div class=\"locator-facility-icon\"></div>',iconSize:[25,25],iconAnchor:[12,22]})}).bindPopup('<b>'+escapeHtml(p.name)+'</b><br>'+escapeHtml(p.type)+'<br><a href="'+maps+'" target="_blank" rel="noopener">Open in Google Maps ↗</a>').addTo(locatorMarkers)});
  }
  $('locatorResultCount').textContent=points.length+' mapped places · 15 km search radius';
  $('mapStatus').textContent=points.length+' locations found';
