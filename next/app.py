@@ -807,13 +807,14 @@ def translate_report_values(report, language):
         return report
     try:
         import requests
-        source_text="\n".join(values) if values else str(report)
+        no_ewaste=not values and str(report).upper().startswith("NO E-WASTE DETECTED:")
+        source_text="\n".join(values) if values else (str(report).split(":",1)[1].strip() if no_ewaste else str(report))
         response=requests.get("https://translate.googleapis.com/translate_a/single",
             params={"client":"gtx","sl":"auto","tl":code,"dt":"t","q":source_text},timeout=(3,6))
         response.raise_for_status()
         translated="".join(part[0] for part in response.json()[0] if part and part[0])
         if not values:
-            return translated.strip() or report
+            return ("NO E-WASTE DETECTED: "+translated.strip()) if no_ewaste and translated.strip() else (translated.strip() or report)
         translated_values=translated.split("\n")
         if len(translated_values)!=len(values):
             return report
