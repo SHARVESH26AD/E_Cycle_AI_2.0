@@ -966,12 +966,12 @@ def translate_report_values(report, language):
         protected=[]
         def hold(token):
             protected.append(token)
-            return "TOKEN"+str(len(protected)-1)+"ENDTOKEN"
+            return "Q"+str(len(protected)-1)+"Q"
         safe=amount_pattern.sub(lambda m:hold(m.group(0)),value)
         translated=public_translate_text(safe,code,"auto")
         if translated:
             for n,token in enumerate(protected):
-                translated=translated.replace("TOKEN"+str(n)+"ENDTOKEN",token)
+                translated=translated.replace("Q"+str(n)+"Q",token)
             lines[i]=match.group(1)+match.group(2)+": "+translated
             translated_any=True
     if not any(re.match(r"^\s*(?:\d+\.\s*)?(?:OBJECT|CATEGORY|DESCRIPTION|VISIBLE DAMAGE|DAMAGE LOCATION):",x) for x in lines):
