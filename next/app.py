@@ -133,7 +133,7 @@ def speak_audio():
     needs_translation=(lang not in ("Auto","English"))
     if needs_translation:
         translated=False
-        translation_contents=[{"role":"user","parts":[{"text":"Translate this response naturally and faithfully into "+language_names.get(lang,lang)+". Preserve every number, ₹ amount, name and meaning. Output only the translation.\n\n"+text}]}]
+        translation_contents=[{"role":"user","parts":[{"text":"Translate every word in this response naturally and faithfully into "+language_names.get(lang,lang)+". Do not leave English filler words inside the target-language sentence. Keep numbers and ₹ amounts unchanged. Render the brand name E BOT and acronyms such as AI and YOLO in the target script when natural, so the selected-language voice can pronounce them. Output only the translation.\n\n"+text}]}]
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
                 speech_text,_=groq_generate(translation_contents,"You are a precise multilingual translator.",500)
