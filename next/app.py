@@ -154,7 +154,7 @@ def speak_audio():
                 translated=bool(speech_text.strip())
             except Exception as exc: app.logger.warning("Public translation fallback failed: %s",type(exc).__name__)
         if not translated:
-            return jsonify(error="Translation providers are temporarily unavailable.",fallback="browser",speech_text=text,language=lang),503
+            return jsonify(error="Translation providers are temporarily unavailable. To avoid speaking a mixed-language sentence, speech was stopped.",fallback="unavailable",translation_required=True,language=lang),503
     try:
         import asyncio, edge_tts
         async def synth():
@@ -825,7 +825,7 @@ def translate_report_values(report, language):
     positions=[]; values=[]
     translatable={"MOST LIKELY OBJECT / CATEGORY","MOST LIKELY OBJECT","OBJECT","CATEGORY","DESCRIPTION",
         "VISIBLE DAMAGE","DAMAGE LOCATION","VISUAL CONDITION","RECOVERY DECISION","WHAT TO CHECK NEXT",
-        "CONFIDENCE","BATTERY TYPE"}
+        "CONFIDENCE","BATTERY TYPE","BEFORE DAMAGE VALUE","AFTER DAMAGE VALUE"}
     for i,line in enumerate(lines):
         m=re.match(r"^(\\s*(?:\\d+\\.\\s*)?)([A-Z][A-Z /()_-]+):\\s*(.*)$",line)
         if m and m.group(2).strip() in translatable and m.group(3).strip():
@@ -890,7 +890,7 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
             try:
                 answer,model=groq_generate(contents,"You are E BOT's fast e-waste visual inspection specialist. Return concise labelled key-value fields.",650)
                 clean=sanitize_ewaste_review(answer)
-                return translate_report_values(clean,language) if clean.upper().startswith("NO E-WASTE DETECTED") else clean
+                return translate_report_values(clean,language)
             except Exception as groq_exc:
                 app.logger.warning("Fast backup visual AI unavailable: %s",type(groq_exc).__name__)
         answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Return concise labelled key-value fields.",650)
