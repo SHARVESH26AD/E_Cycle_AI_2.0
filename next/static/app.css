@@ -417,3 +417,5 @@ body{background:#071321;color:#edf6ff}
 @media(max-width:760px){.hero-sphere{width:240px}.hero-visual{height:270px}.robot-hand{top:70px}}
 
 .auth-provider-note{margin:14px 0 0!important;padding:12px 14px;border:1px solid #536a78;border-radius:10px;background:#102638;color:#b9d9df!important;font-size:12px!important;line-height:1.6!important;text-align:left!important}.social-button[aria-disabled="true"]{opacity:.68;cursor:not-allowed;filter:saturate(.55)}
+
+.chat-language-label{align-self:center;color:#8da8bd;font-size:10px;font-weight:800;letter-spacing:1px}.chat-language-select{max-width:112px;min-width:72px;background:#182741;color:#e4edf9;border:1px solid #314563;border-radius:9px;padding:8px 7px;font-size:12px}
