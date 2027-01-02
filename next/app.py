@@ -441,6 +441,10 @@ def roboflow_damage_review(image_path, predictions):
     for item in predictions[:20]:
         category=str(item.get("category","")).lower()
         if category and not ("e-waste" in category or "electronic" in category):
+            evidence.append({"object":item.get("name","Object"),"track_id":item.get("track_id"),
+                "model_status":"skipped · not confirmed e-waste",
+                "summary":"This detection was not confirmed as e-waste, so the component damage models were not applied.",
+                "location":"Not applicable"})
             continue
         box=item.get("box")
         if not isinstance(box,(list,tuple)) or len(box)<4:
