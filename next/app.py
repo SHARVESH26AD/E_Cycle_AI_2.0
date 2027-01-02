@@ -12,7 +12,7 @@ app=Flask(__name__)
 secret_key=os.getenv("ECYCLE_SECRET_KEY")
 if not secret_key: raise RuntimeError("ECYCLE_SECRET_KEY must be configured in the deployment environment.")
 app.secret_key=secret_key
-app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Lax",SESSION_COOKIE_SECURE=True,MAX_CONTENT_LENGTH=18*1024*1024)
+app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="None",SESSION_COOKIE_SECURE=True,MAX_CONTENT_LENGTH=18*1024*1024)
 
 def db():
     if "db" not in g:
@@ -207,18 +207,18 @@ def apple_login():
     session["apple_state"]=state
     session["apple_nonce"]=nonce
     query=urlencode({"client_id":os.getenv("APPLE_CLIENT_ID"),"redirect_uri":os.getenv("PUBLIC_BASE_URL","https://e-cycle-ai-3-0.onrender.com").rstrip("/")+"/auth/apple/callback",
-        "response_type":"code","response_mode":"query","scope":"name email","state":state,"nonce":nonce})
+        "response_type":"code","response_mode":"form_post","scope":"name email","state":state,"nonce":nonce})
     return redirect("https://appleid.apple.com/auth/authorize?"+query)
 
-@app.get("/auth/apple/callback")
+@app.route("/auth/apple/callback",methods=["GET","POST"])
 def apple_callback():
     try:
         import requests, jwt
-        state=request.args.get("state","")
+        state=request.values.get("state","")
         saved_state=session.pop("apple_state","")
         if not state or not saved_state or not secrets.compare_digest(state,saved_state):
             raise ValueError("Apple OAuth state did not match.")
-        code=request.args.get("code","")
+        code=request.values.get("code","")
         if not code: raise ValueError("Apple did not return an authorization code.")
         response=requests.post("https://appleid.apple.com/auth/token",data={
             "client_id":os.getenv("APPLE_CLIENT_ID"),"client_secret":apple_client_secret(),
@@ -235,7 +235,16 @@ def apple_callback():
         email=claims.get("email","")
         if not email or claims.get("email_verified") not in (True,"true","1"):
             raise ValueError("Apple did not return a verified email.")
-        oauth_user_login("apple",str(claims["sub"]),email,email.split("@")[0])
+        display=email.split("@")[0]
+        raw_user=request.values.get("user","")
+        if raw_user:
+            try:
+                user_data=json.loads(raw_user)
+                person=user_data.get("name") or {}
+                display=" ".join(x for x in (person.get("firstName",""),person.get("lastName","")) if x).strip() or display
+            except (ValueError,AttributeError,TypeError):
+                pass
+        oauth_user_login("apple",str(claims["sub"]),email,display)
         return redirect(url_for("home"))
     except Exception as exc:
         app.logger.warning("Apple sign-in failed: %s",type(exc).__name__)
