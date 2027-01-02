@@ -47,6 +47,7 @@ def health():
     return jsonify(ok=True,service="E-Cycle AI 3.0",chat=groq_ready or gemini_ready,
         ai_provider="groq" if groq_ready else ("gemini" if gemini_ready else None),
         groq=groq_ready,gemini=gemini_ready,roboflow=roboflow_ready,
+        ewaste_models=["e-waste-dataset-r0ojc/43","e-waste-alwua/5","pcb-collect/1","e-waste-detection-model/5"],
         damage_detection=roboflow_ready,damage_models={
             "general_surface":os.getenv("DAMAGE_MODEL_ID","yolo-ykz5j/4"),
             "battery_specific":os.getenv("BATTERY_DAMAGE_MODEL_ID","ai-battery-project-13sip/1"),
