@@ -90,18 +90,19 @@ let currentAudio=null;
 function cleanSpeechText(value){return String(value||'').replace(/!\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' ').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/^\s*[-*+]\s+/gm,'').replace(/^\s*[-*_]{3,}\s*$/gm,' ').replace(/^\s*>\s?/gm,'').replace(/\*\*|_{1,3}|~~/g,'').replace(/[>#|{}\[\]<>\\^~]/g,' ').replace(/&(?:nbsp|amp|lt|gt|quot);/gi,' ').replace(/\s+/g,' ').trim()}
 function browserSpeak(text){
  if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined')return false;
- const u=new SpeechSynthesisUtterance(text);u.lang=speechLocale(selectedSpeechLanguage());u.rate=1.0;
+ const u=new SpeechSynthesisUtterance(text);u.lang=speechLocale(selectedSpeechLanguage(text));u.rate=1.0;
  const voices=window.speechSynthesis.getVoices(),wanted=u.lang.toLowerCase(),base=wanted.split('-')[0],v=voices.find(x=>x.lang.toLowerCase()===wanted)||voices.find(x=>x.lang.toLowerCase().startsWith(base));
  if(v)u.voice=v;u.onstart=()=>setRobot(text,true);u.onend=()=>setRobot('E BOT · English voice reply complete');
  window.speechSynthesis.resume();window.speechSynthesis.speak(u);return true;
 }
-function selectedSpeechLanguage(){return $('inspectionLanguage')?.value||localStorage.getItem('ecycle-inspection-language')||'English'}
+function detectTextLanguage(text){const s=String(text||'');if(/[\u0B80-\u0BFF]/.test(s))return 'தமிழ்';if(/[\u0900-\u097F]/.test(s))return 'हिन्दी';if(/[\u0C00-\u0C7F]/.test(s))return 'తెలుగు';if(/[\u0C80-\u0CFF]/.test(s))return 'ಕನ್ನಡ';if(/[\u0D00-\u0D7F]/.test(s))return 'മലയാളം';if(/[\u0980-\u09FF]/.test(s))return 'বাংলা';if(/[\u0600-\u06FF]/.test(s))return 'العربية';if(/[\u3040-\u30FF\u4E00-\u9FFF]/.test(s))return /[\u3040-\u30FF]/.test(s)?'日本語':'中文';return 'English'}
+function selectedSpeechLanguage(text=''){const selected=$('chatLanguage')?.value||'Auto';return selected==='Auto'?detectTextLanguage(text):(selected||'English')}
 function speechLocale(language){return ({'English':'en-IN','தமிழ்':'ta-IN','हिन्दी':'hi-IN','తెలుగు':'te-IN','ಕನ್ನಡ':'kn-IN','മലയാളം':'ml-IN','বাংলা':'bn-IN','मराठी':'mr-IN','Español':'es-ES','Français':'fr-FR','العربية':'ar-SA','中文':'zh-CN','日本語':'ja-JP'})[language]||'en-IN'}
 async function speak(text){
  if(!speakReplies||!text)return;text=cleanSpeechText(text);if(!text)return;
  window.speechSynthesis?.cancel();if(currentAudio){currentAudio.pause();currentAudio=null}
  try{
-  const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:selectedSpeechLanguage()})});
+  const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:selectedSpeechLanguage(text)})});
   if(r.ok){const blob=await r.blob();if(blob.size){const url=URL.createObjectURL(blob);currentAudio=new Audio(url);currentAudio.onplay=()=>setRobot('Speaking your selected language',true);currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};try{await currentAudio.play();return}catch(e){URL.revokeObjectURL(url);currentAudio=null}}}
  }catch(e){console.warn('English cloud voice unavailable',e)}
  if(!browserSpeak(text))setRobot('Voice playback is unavailable on this device. You can still read the reply.');
@@ -119,7 +120,7 @@ $('chatForm').addEventListener('submit',async e=>{
  const bubble=addMessage('user',message,userImageUrl);
  $('message').value='';$('message').disabled=true;$('sendChat').disabled=true;
  const pending=addMessage('assistant','Thinking…');pending.style.opacity='.65';
- const payload={message,history:history.slice(-14),camera_context:lastDetection?JSON.stringify(lastDetection).slice(0,5000):''};
+ const payload={message,language:$('chatLanguage')?.value||'Auto',history:history.slice(-14),camera_context:lastDetection?JSON.stringify(lastDetection).slice(0,5000):''};
  try{
   if(file){
    let dataUrl='';
@@ -151,7 +152,7 @@ $('voice').addEventListener('click',()=>{
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){addMessage('error','Speech-to-text is not available in this browser. Use the latest Chrome or Edge and allow microphone access.');return}
  if(recognition){try{recognition.stop()}catch(e){}recognition=null;$('voice').classList.remove('listening');$('voice').textContent='🎙';setRobot('Voice input stopped.');return}
- recognition=new SR();recognition.lang=speechLocale(selectedSpeechLanguage());recognition.interimResults=true;recognition.continuous=false;
+ recognition=new SR();recognition.lang=speechLocale($('chatLanguage')?.value&&$('chatLanguage').value!=='Auto'?$('chatLanguage').value:detectTextLanguage($('message').value));recognition.interimResults=true;recognition.continuous=false;
  $('voice').classList.add('listening');$('voice').textContent='■';setRobot('Listening in '+recognition.lang+'…');
  recognition.onresult=e=>{let finalText='',interim='';for(let i=e.resultIndex;i<e.results.length;i++){const part=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=part;else interim+=part}$('message').value=finalText||interim};
  recognition.onerror=e=>{const msg=e.error==='not-allowed'?'Microphone permission is blocked. Allow microphone access for this site.':e.error==='no-speech'?'No speech was heard. Tap the microphone and try again.':'Voice input failed ('+e.error+'). Check microphone permission and the selected language.';addMessage('error',msg)};
