@@ -107,15 +107,16 @@ function localYoloValueFallback(predictions){
 }
 async function requestLiveReview(blob,d,signature){
  if(liveReviewBusy)return;
- const now=Date.now();
- if(now-lastLiveReviewAt<9000)return;
+ const now=Date.now(),changed=signature!==lastLiveReviewSignature,elapsed=now-lastLiveReviewAt;
+ if(elapsed<20000)return;
+ if(!changed&&elapsed<30000)return;
  lastLiveReviewSignature=signature;lastLiveReviewAt=now;liveReviewBusy=true;
  const fd=new FormData();fd.append('image',blob,'live-review.jpg');fd.append('predictions',JSON.stringify(d.predictions.slice(0,20)));fd.append('language',$('language')?.value||'Auto');
  try{
   const r=await fetch('/api/live-review',{method:'POST',body:fd});const raw=await r.text();let result={};try{result=raw?JSON.parse(raw):{}}catch(parseError){result={error:'The visual review server returned an unreadable response.'}};
   if(!r.ok)throw new Error(result.error||'AI visual review unavailable');
   d.component_insights=result.review;d.damage_evidence=result.damage_evidence||[];if(Array.isArray(result.predictions))d.predictions=result.predictions;lastDetection=d;renderResult(d);
-  $('liveStatus').textContent='E-waste specialist models check the live frame; Groq/Gemini image review and per-component damage YOLO run about every 9 seconds. Object identity and ₹ values remain confidence-qualified estimates.';
+  $('liveStatus').textContent='E-waste YOLO checks run about every 2 seconds; visual AI and component damage checks refresh when detected types change or every 30 seconds. Object identity and ₹ values remain confidence-qualified estimates.';
  }catch(e){
   d.component_insights=localYoloValueFallback(d.predictions)+'\n\nVisual AI review unavailable: '+e.message;
   lastDetection=d;renderResult(d);
@@ -139,7 +140,7 @@ async function trackFrame(){
   $('detectState').textContent='TRACKING';$('cameraOverlay').textContent='LIVE TRACKING · '+d.predictions.length+' OBJECT(S)';
   $('liveStatus').textContent='YOLO frame checks are scheduled every 2 seconds; actual refresh speed also depends on hosted-model response time. '+(d.verification||'');
   renderResult(d);
-  const signature=d.predictions.map(p=>{const b=p.box||[];return p.name+':'+b.map(x=>Math.round(x/120)).join(',')}).sort().join('|')||'no-yolo-detections';
+  const signature=[...new Set(d.predictions.map(p=>p.name))].sort().join('|')||'no-ewaste-detections';
   requestLiveReview(blob,d,signature);
  }catch(e){$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='TRACKING INTERRUPTED';$('liveStatus').textContent='Live tracking request failed: '+(e?.message||'network or server error')+'. Check the connection and try again.'}
  finally{trackingBusy=false;$('video').parentElement.classList.remove('scanning')}
