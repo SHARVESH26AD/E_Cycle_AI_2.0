@@ -457,3 +457,13 @@ body{background:#071321;color:#edf6ff}
  .map-topline{padding:4px 4px 8px}
 }
 @media(min-width:761px){#view-locator .locator-layout{grid-template-columns:minmax(0,2fr) minmax(300px,.8fr)}#recyclingMap{height:calc(100vh - 300px)!important;min-height:620px!important}}
+
+.saved-conversations{margin-top:26px;padding-top:18px;border-top:1px solid #2c435d}
+.saved-conversation-list{display:grid;gap:8px;margin-top:12px}
+.saved-conversation-row{display:flex;gap:6px;align-items:center}
+.saved-conversation-open{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:10px 11px;border:1px solid #2b4660;border-radius:9px;background:#142940;color:#dcecff;font-size:13px}
+.saved-conversation-delete{width:34px;height:34px;border:1px solid #784d5a;border-radius:9px;background:#382532;color:#ffb9c8;font-size:21px;cursor:pointer}
+.saved-conversation-list>p{font-size:12px;color:#9bb0c6}
+.high-contrast{--muted:#d1e3f6!important;color:#f6fbff}
+.high-contrast .eyebrow,.high-contrast .page-head p,.high-contrast .feature-card p{color:#e3f1ff!important}
+.reduce-motion *, .reduce-motion *:before,.reduce-motion *:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
