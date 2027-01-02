@@ -286,6 +286,9 @@ def home():
 def speak_audio():
     data=request.get_json(silent=True) or {}
     text=str(data.get("text","")).strip()[:1800]
+    language=str(data.get("language","English")).strip()
+    speech_codes={"English":"en","தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
+    speech_code=speech_codes.get(language,"en")
     text=re.sub(r"!\[([^\]]*)\]\([^)]+\)",r"\1",text)
     text=re.sub(r"\[([^\]]+)\]\([^)]+\)",r"\1",text)
     text=re.sub(r"https?://\S+"," ",text)
@@ -297,13 +300,13 @@ def speak_audio():
         from io import BytesIO
         from gtts import gTTS
         audio_buffer=BytesIO()
-        gTTS(text=text,lang="en",slow=False).write_to_fp(audio_buffer)
+        gTTS(text=text,lang=speech_code,slow=False).write_to_fp(audio_buffer)
         audio=audio_buffer.getvalue()
         if not audio: raise RuntimeError("Empty English voice stream.")
-        return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store","X-Speech-Language":"English","X-Speech-Engine":"gTTS"})
+        return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store","X-Speech-Language":language,"X-Speech-Engine":"gTTS"})
     except Exception as exc:
-        app.logger.warning("English speech synthesis failed: %s",type(exc).__name__)
-        return jsonify(error="English voice is temporarily unavailable.",fallback="browser"),503
+        app.logger.warning("Speech synthesis failed: %s",type(exc).__name__)
+        return jsonify(error="Voice synthesis is temporarily unavailable.",fallback="browser"),503
 
 def response_output_text(payload):
     if isinstance(payload,dict) and isinstance(payload.get("output_text"),str):
