@@ -129,8 +129,8 @@ def speak_audio():
         detected=next((name for name,pattern in script_patterns.items() if re.search(pattern,text)),None)
         lang=detected or "English"
     speech_text=text
-    pattern=script_patterns.get(lang)
-    needs_translation=(lang not in ("Auto","English") and (not pattern or not re.search(pattern,text)))
+    # Translate the entire utterance: mixed Tamil-English text must not be spoken as mixed language.
+    needs_translation=(lang not in ("Auto","English"))
     if needs_translation:
         translated=False
         translation_contents=[{"role":"user","parts":[{"text":"Translate this response naturally and faithfully into "+language_names.get(lang,lang)+". Preserve every number, ₹ amount, name and meaning. Output only the translation.\n\n"+text}]}]
@@ -716,12 +716,26 @@ def track():
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f: request.files["image"].save(f.name); path=f.name
     try:
         raw,ensemble_used=roboflow_ensemble(path)
-        items=assign_track_ids(raw.get("predictions",[]))
-        app.logger.info("Live e-waste YOLO frame: %d e-waste detections; ensemble=%s",len(items),ensemble_used)
-        return jsonify(provider="roboflow-ewaste-ensemble",predictions=items,tracking=True,
+        specialist=assign_track_ids(raw.get("predictions",[]))
+        general=[]
+        general_status="General-object model unavailable; specialist e-waste results remain active."
+        try:
+            general_raw=roboflow_general_infer(path)
+            general=roboflow_predictions(general_raw)
+            general=[p for p in general if float(p.get("confidence",0))>=float(os.getenv("GENERAL_OBJECT_MIN_CONF","0.28"))]
+            general_status="General YOLO checked common objects and people; non-electronic items are never priced."
+        except Exception as general_exc:
+            app.logger.warning("General-object YOLO unavailable (%s)",type(general_exc).__name__)
+        combined=fuse_specialist_and_general(specialist,general) if general else specialist
+        ewaste=[p for p in combined if canonical_ewaste_label(p.get("name"))]
+        other=[p for p in combined if not canonical_ewaste_label(p.get("name"))]
+        ewaste=assign_track_ids(ewaste)
+        app.logger.info("Live YOLO frame: %d e-waste and %d general-object detections; ensemble=%s",len(ewaste),len(other),ensemble_used)
+        return jsonify(provider="roboflow-ewaste-plus-general-yolo",predictions=ewaste,general_predictions=other,tracking=True,
                        specialist_models=["e-waste-dataset-r0ojc/43","balanced-e-waste-dataset/3","pcb-collect/1","e-waste-detection-model/5"],
-                       ensemble=ensemble_used,tracking_method="IoU association across e-waste specialist models",
-                       verification="General person/object detections are excluded from e-waste results. Only recognised electronic-device and component labels are displayed.")
+                       general_model=os.getenv("GENERAL_OBJECT_MODEL_ID","yolov8n-640"),
+                       ensemble=ensemble_used,tracking_method="IoU association for e-waste specialist detections",
+                       verification=general_status)
     except Exception as exc:
         app.logger.exception("Dual-model live inference failed (%s)",type(exc).__name__)
         return jsonify(error="Live YOLO inference failed. Check Roboflow API access and model availability."),502
@@ -801,7 +815,7 @@ def sanitize_ewaste_review(review):
     return "NO E-WASTE DETECTED: No electronic item was confidently identified. No non-electronic item was priced."
 
 def translate_report_values(report, language):
-    """Translate fallback field values while preserving English parser labels, object names and INR amounts."""
+    """Translate all user-facing inspection values while retaining parser field keys and INR amounts."""
     codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr",
            "Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
     code=codes.get(str(language or "English"))
@@ -809,33 +823,39 @@ def translate_report_values(report, language):
         return report
     lines=str(report).splitlines()
     positions=[]; values=[]
-    translatable={"DESCRIPTION","VISIBLE DAMAGE","DAMAGE LOCATION","VISUAL CONDITION","RECOVERY DECISION","WHAT TO CHECK NEXT"}
+    translatable={"MOST LIKELY OBJECT / CATEGORY","MOST LIKELY OBJECT","OBJECT","CATEGORY","DESCRIPTION",
+        "VISIBLE DAMAGE","DAMAGE LOCATION","VISUAL CONDITION","RECOVERY DECISION","WHAT TO CHECK NEXT",
+        "CONFIDENCE","BATTERY TYPE"}
     for i,line in enumerate(lines):
-        m=re.match(r"^(\s*(?:\d+\.\s*)?)([A-Z][A-Z /()_-]+):\s*(.*)$",line)
+        m=re.match(r"^(\\s*(?:\\d+\\.\\s*)?)([A-Z][A-Z /()_-]+):\\s*(.*)$",line)
         if m and m.group(2).strip() in translatable and m.group(3).strip():
             positions.append((i,m.group(1),m.group(2).strip()))
             values.append(m.group(3).strip())
-    if not values and not str(report).upper().startswith("NO E-WASTE DETECTED"):
-        return report
     try:
         import requests
-        no_ewaste=not values and str(report).upper().startswith("NO E-WASTE DETECTED:")
-        source_text="\n".join(values) if values else (str(report).split(":",1)[1].strip() if no_ewaste else str(report))
+        if values:
+            source_text="\\n".join(values)
+        elif str(report).upper().startswith("NO E-WASTE DETECTED:"):
+            source_text=str(report).split(":",1)[1].strip()
+        else:
+            return report
         response=requests.get("https://translate.googleapis.com/translate_a/single",
-            params={"client":"gtx","sl":"auto","tl":code,"dt":"t","q":source_text},timeout=(3,6))
+            params={"client":"gtx","sl":"auto","tl":code,"dt":"t","q":source_text},timeout=(4,9))
         response.raise_for_status()
         translated="".join(part[0] for part in response.json()[0] if part and part[0])
         if not values:
-            return ("NO E-WASTE DETECTED: "+translated.strip()) if no_ewaste and translated.strip() else (translated.strip() or report)
-        translated_values=translated.split("\n")
+            return ("NO E-WASTE DETECTED: "+translated.strip()) if translated.strip() else report
+        translated_values=translated.split("\\n")
         if len(translated_values)!=len(values):
+            app.logger.warning("Inspection translation line count mismatch; keeping source report.")
             return report
         for (index,prefix,key),value in zip(positions,translated_values):
             lines[index]=prefix+key+": "+value.strip()
-        return "\n".join(lines)
+        return "\\n".join(lines)
     except Exception as exc:
-        app.logger.warning("Fallback report translation unavailable: %s",type(exc).__name__)
+        app.logger.warning("Inspection translation unavailable: %s",type(exc).__name__)
         return report
+
 
 def component_review(image_path, predictions, damage_evidence=None, language="English"):
     """Multimodal Gemini visual review; no OpenAI calls."""
