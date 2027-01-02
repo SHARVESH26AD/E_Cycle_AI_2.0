@@ -1,4 +1,4 @@
-import os, re, json, base64, sqlite3, tempfile, time
+import os, re, json, base64, sqlite3, tempfile, time, html
 from pathlib import Path
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, Response
