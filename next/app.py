@@ -1019,7 +1019,8 @@ def fallback_component_report(predictions, damage_evidence=None):
             f"VISIBLE DAMAGE: {damage_summary}\n"
             f"DAMAGE LOCATION: {damage_location}\n"
             "VISUAL CONDITION: Not function-tested.\n"
-            "RECOVERY DECISION: Recyclable pending checks; reuse needs safety testing.\n"
+            f"RECOVERY DECISION: {item.get('recovery_decision','RECYCLABLE pending physical and safety checks')}\n"
+            f"RECOMMENDED ACTION: {item.get('recommended_action','Keep dry; use an authorised e-waste recycler after safety checks.')}\n"
             f"BEFORE DAMAGE VALUE: {before} (indicative intact-category estimate).\n"
             f"AFTER DAMAGE VALUE: {after} (indicative condition-adjusted estimate; assumes visible damage/unknown function).")
     return "\n\n".join(reports)
@@ -1102,7 +1103,7 @@ def translate_report_values(report, language):
     lines=str(report).splitlines()
     translatable={"MOST LIKELY OBJECT / CATEGORY","MOST LIKELY OBJECT","OBJECT","CATEGORY","DESCRIPTION",
         "VISIBLE DAMAGE","DAMAGE LOCATION","VISUAL CONDITION","RECOVERY DECISION","WHAT TO CHECK NEXT",
-        "CONFIDENCE","BATTERY TYPE","MATERIAL INTELLIGENCE","BEFORE DAMAGE VALUE","AFTER DAMAGE VALUE"}
+        "CONFIDENCE","BATTERY TYPE","MATERIAL INTELLIGENCE","ESTIMATED WEIGHT","RECOVERY DECISION","RECOMMENDED ACTION","BEFORE DAMAGE VALUE","AFTER DAMAGE VALUE"}
     translated_any=False
     amount_pattern=re.compile(r"₹\s*[\d,]+(?:\s*[–—-]\s*₹?\s*[\d,]+)?|\b\d+(?:\.\d+)?%")
     for i,line in enumerate(lines):
@@ -1152,7 +1153,7 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
     "Do not call a common visible component unidentified just because it is small. If YOLO found nothing, inspect the image independently; only report it if electronic waste is visually supported. "
     "For EACH electronic item, output a separate numbered report with: MOST LIKELY OBJECT / CATEGORY; DESCRIPTION (max 12 words); VISIBLE DAMAGE (max 12 words); DAMAGE LOCATION (max 8 words); VISUAL CONDITION (max 8 words); "
     "BEFORE DAMAGE VALUE: give one indicative INR range for the item in intact condition; AFTER DAMAGE VALUE: give one indicative INR range for its current visible condition and likely recovery/resale; "
-    "RECOVERY DECISION (likely REUSABLE, RECYCLABLE, or NOT RECOVERABLE only with visible evidence; otherwise likely recyclable pending inspection); "
+    "RECOVERY DECISION (likely REUSABLE, RECYCLABLE, or NOT RECOVERABLE only with clearly visible total destruction; otherwise recyclable pending inspection); RECOMMENDED ACTION (max 14 words); "
     "Do not provide a third competing price. Use only BEFORE DAMAGE VALUE and AFTER DAMAGE VALUE; after-damage value should reflect likely recoverable/resale value. "
     "CONFIDENCE and WHAT TO CHECK NEXT (max 8 words). "
     "Never omit the two rupee estimates because exact model, weight, brand or material grade is unknown. Use a wider low-confidence category-average range instead. For tiny components use small-part category estimates. Never provide prices for non-electronic objects or people. "
