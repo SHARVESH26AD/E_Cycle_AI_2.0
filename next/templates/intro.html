@@ -1,33 +1,26 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071221">
-<title>E-Cycle AI 3.0 · Circular intelligence</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06101d"><title>E CYCLE 2.0 · Circular intelligence</title>
 <style>
-:root{color-scheme:dark;font-family:Inter,Manrope,system-ui,sans-serif;background:#06111e;color:#edf7ff}
-*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#12314b 0,#0a1c31 35%,#06111e 74%)}
-.intro{width:min(540px,90vw);text-align:center;position:relative;padding:35px 24px}
-.orbit{position:absolute;left:50%;top:41%;width:270px;height:270px;transform:translate(-50%,-50%);border:1px solid #52dff044;border-radius:50%;animation:orbit 5s linear infinite}
-.orbit:before,.orbit:after{content:"";position:absolute;border:1px solid #52dff02a;border-radius:50%;inset:19px;transform:rotateX(65deg) rotateY(24deg)}
-.orbit:after{inset:37px;transform:rotateX(75deg) rotateY(-30deg)}
-.mark{position:relative;margin:0 auto 34px;width:126px;height:126px;display:grid;place-items:center;border-radius:38px;border:1px solid #70f1ec88;background:linear-gradient(145deg,#1c4966,#0b2036 70%);box-shadow:0 0 55px #40dce54d,inset 0 0 30px #4ee9e91f;animation:appear .8s cubic-bezier(.2,.8,.2,1) both,levitate 2.4s ease-in-out .8s infinite}
-.mark svg{width:80px;height:80px;filter:drop-shadow(0 0 12px #51e9e1)}
-.mark span{position:absolute;right:-9px;bottom:-8px;background:#102c42;border:1px solid #65e9df;border-radius:14px;padding:6px 9px;font-size:11px;letter-spacing:2px;color:#8cf6ed;font-weight:900}
-h1{margin:0;font-size:clamp(30px,7vw,46px);font-weight:850;letter-spacing:.12em}h1 span{color:#66ede6}
-.tag{margin:13px 0 30px;font-size:11px;letter-spacing:.22em;color:#8aa9c2;font-weight:800}
-.progress{width:min(240px,70vw);height:3px;margin:0 auto 17px;background:#1a3550;border-radius:10px;overflow:hidden}
-.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#47a9ff,#4df2df);box-shadow:0 0 14px #56e9e7;animation:load 5s linear forwards}
-small{color:#83a1ba;letter-spacing:.08em}.skip{margin-top:27px;border:1px solid #335777;background:#10243a;color:#cfefff;border-radius:99px;padding:10px 18px;font-weight:700;cursor:pointer}
-@keyframes orbit{to{transform:translate(-50%,-50%) rotate(360deg)}}@keyframes load{to{width:100%}}@keyframes appear{from{opacity:0;transform:scale(.55) rotate(-12deg)}to{opacity:1;transform:scale(1) rotate(0)}}@keyframes levitate{50%{transform:translateY(-7px)}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important}}
-</style></head>
-<body><main class="intro" aria-label="E-Cycle AI introduction">
-<div class="orbit" aria-hidden="true"></div>
-<div class="mark"><svg viewBox="0 0 100 100" fill="none" stroke="#70f4e8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M50 12a34 34 0 0 1 29 16l7-4-1 20-19-8 7-4A27 27 0 0 0 50 19"/><path d="M83 49a34 34 0 0 1-7 33l6 5-20 4 2-21 6 6a27 27 0 0 0 6-26"/><path d="M52 87a34 34 0 0 1-36-17l-7 2 7-19 16 13-8 2a27 27 0 0 0 29 13"/><path d="m42 38 8-5 8 5v10l-8 5-8-5z"/><path d="M50 53v13m-7-7 7 7 7-7"/></svg><span>AI 3.0</span></div>
-<h1>E-CYCLE <span>AI</span></h1><div class="tag">IDENTIFY · UNDERSTAND · RECOVER</div>
-<div class="progress"><i></i></div><small>INTELLIGENCE FOR A CIRCULAR FUTURE</small><br>
-<button class="skip" id="continue">Continue</button></main>
-<script>
-const target="{{ '/dashboard' if signed_in else '/login' }}";
-let complete=false;function go(){if(complete)return;complete=true;location.replace(target)}
-document.getElementById('continue').addEventListener('click',go);
-setTimeout(go,5000);
-</script></body></html>
+:root{color-scheme:dark;font-family:Inter,Manrope,system-ui,sans-serif;background:#06101d;color:#f2fbff}
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 43%,#16445a 0,#0b2436 34%,#06101d 76%)}
+.scene{position:relative;width:min(900px,94vw);min-height:650px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:50px 20px}
+.ring{position:absolute;width:min(420px,72vw);aspect-ratio:1;border:1px solid #54dce64a;border-radius:50%;transform:rotateX(68deg);animation:ring 9s linear infinite;box-shadow:0 0 80px #32d5df12}
+.ring:before,.ring:after{content:"";position:absolute;inset:25px;border:1px solid #55e4d72a;border-radius:50%;transform:rotateY(55deg)}.ring:after{inset:55px;transform:rotateY(-65deg)}
+.logo{position:relative;width:154px;height:154px;display:grid;place-items:center;border-radius:42px;background:linear-gradient(145deg,#1b5064,#10283c 60%,#0b1d30);border:1px solid #6de9dd9c;box-shadow:0 0 70px #38d9dc36,inset 0 0 35px #70f2e71b;animation:logoIn 1s cubic-bezier(.2,.8,.2,1) both,hover 3s ease-in-out 1s infinite}
+.logo svg{width:105px;height:105px;filter:drop-shadow(0 0 14px #63f4d5)}
+h1{margin:32px 0 0;font-size:clamp(34px,7vw,62px);font-weight:900;letter-spacing:.12em}h1 span{color:#6debdc}
+.sub{margin:13px 0 0;color:#9fc1d0;font-size:12px;letter-spacing:.28em;font-weight:800}
+.quotes{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin:32px 0 30px}
+.quote{padding:12px 17px;border:1px solid #31586b;background:#0c2438c9;border-radius:12px;color:#d6f6f3;font-size:13px;letter-spacing:.04em;box-shadow:0 12px 30px #0002;animation:rise .8s both}
+.quote:nth-child(2){animation-delay:.15s;color:#b8dcff;border-color:#345a7a}.quote:nth-child(3){animation-delay:.3s;color:#c9f4d8;border-color:#356c61}
+.progress{width:min(290px,72vw);height:3px;border-radius:8px;background:#17364a;overflow:hidden}.progress i{display:block;width:0;height:100%;background:linear-gradient(90deg,#43b8ff,#52f0c6);box-shadow:0 0 16px #4fe6d8;animation:load 5.5s linear forwards}
+small{margin-top:14px;color:#7e9daf;letter-spacing:.14em;font-size:10px}.continue{margin-top:25px;padding:11px 22px;border:1px solid #47768a;border-radius:99px;background:#102c41;color:#e8ffff;font-weight:800;cursor:pointer}
+@keyframes ring{to{transform:rotateX(68deg) rotateZ(360deg)}}@keyframes logoIn{from{opacity:0;transform:translateY(18px) scale(.7)}to{opacity:1;transform:none}}@keyframes hover{50%{translate:0 -9px}}@keyframes rise{from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}@keyframes load{to{width:100%}}
+@media(max-width:600px){.scene{min-height:570px}.logo{width:128px;height:128px}.logo svg{width:88px;height:88px}.quotes{gap:8px}.quote{font-size:11px;padding:10px 12px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important}}
+</style></head><body><main class="scene"><div class="ring" aria-hidden="true"></div>
+<div class="logo"><svg viewBox="0 0 100 100" fill="none" stroke="#79f4d7" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-label="Recycling symbol"><path d="M50 12a34 34 0 0 1 29 16l7-4-1 20-19-8 7-4A27 27 0 0 0 50 19"/><path d="M83 49a34 34 0 0 1-7 33l6 5-20 4 2-21 6 6a27 27 0 0 0 6-26"/><path d="M52 87a34 34 0 0 1-36-17l-7 2 7-19 16 13-8 2a27 27 0 0 0 29 13"/></svg></div>
+<h1>E <span>CYCLE</span> 2.0</h1><div class="sub">INTELLIGENCE FOR A CIRCULAR FUTURE</div>
+<div class="quotes"><div class="quote">“See value in what we discard.”</div><div class="quote">“Recover more. Waste less.”</div><div class="quote">“A smarter cycle starts here.”</div></div>
+<div class="progress"><i></i></div><small>IDENTIFY · UNDERSTAND · RECOVER</small><button class="continue" id="continue">Enter E CYCLE 2.0</button></main>
+<script>const target="{{ '/dashboard' if signed_in else '/login' }}";let done=false;function go(){if(done)return;done=true;location.replace(target)}document.getElementById('continue').addEventListener('click',go);setTimeout(go,5600);</script></body></html>
