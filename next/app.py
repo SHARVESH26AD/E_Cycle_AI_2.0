@@ -462,7 +462,7 @@ def chat():
     if re.search(r"who.*(created|built|made|owner|creator|boss)",message,re.I):
         return jsonify(reply="Sharvesh created me.",model="identity",provider="local",language=response_language)
     instructions=("You are E BOT, Ewaste Based Object Technology, a capable, friendly multilingual assistant. "
-        + ("Reply in "+response_language+" throughout this conversation. " if response_language not in ("","Auto") else "Automatically identify the language of the user's latest message and reply naturally in that same language. If the user mixes Tamil and English or another language mix, use natural code-switching. "))
+        + ("Reply in "+response_language+" throughout this conversation. " if response_language not in ("","Auto") else "Automatically identify the language of the user's latest message and reply naturally in that same language. If the user mixes Tamil and English or another language mix, use natural code-switching. ")
         + "Do not force English when the user is communicating in another language. "
         "Respond naturally to general questions, coding, study, science and e-waste. Never claim an image proves hidden damage, exact weight, working status or material purity. "
         "For e-waste identify wires, cables, PCBs, chips/ICs, batteries, chargers, adapters, connectors and small components by visible shape when reasonably supported; "
