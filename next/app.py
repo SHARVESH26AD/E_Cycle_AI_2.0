@@ -185,11 +185,8 @@ def speak_audio():
             except Exception as exc: app.logger.warning("Gemini speech translation failed: %s",type(exc).__name__)
         if not translated:
             try:
-                import requests
                 codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
-                tr=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":codes.get(lang,"en"),"dt":"t","q":text[:4500]},timeout=(4,9))
-                tr.raise_for_status()
-                candidate="".join(part[0] for part in tr.json()[0] if part and part[0])
+                candidate=public_translate_text(text,codes.get(lang,"en"),"auto")
                 if valid_translation(candidate):
                     speech_text=candidate
                     translated=True
@@ -894,48 +891,76 @@ def sanitize_ewaste_review(review):
         return "\n\n".join(kept)
     return "NO E-WASTE DETECTED: No electronic item was confidently identified. No non-electronic item was priced."
 
+def public_translate_text(text, code, source="auto"):
+    """Try Google Translate's public endpoint, then MyMemory's free translation endpoint."""
+    import requests
+    value=str(text or "").strip()
+    if not value:
+        return value
+    errors=[]
+    try:
+        response=requests.get("https://translate.googleapis.com/translate_a/single",
+            params={"client":"gtx","sl":source,"tl":code,"dt":"t","q":value[:4500]},
+            headers={"User-Agent":"Mozilla/5.0 E-Cycle-AI/3.0"},timeout=(4,10))
+        response.raise_for_status()
+        translated="".join(part[0] for part in response.json()[0] if part and part[0]).strip()
+        if translated:
+            return translated
+    except Exception as exc:
+        errors.append(type(exc).__name__)
+    try:
+        source_code="en" if source=="auto" else source
+        response=requests.get("https://api.mymemory.translated.net/get",
+            params={"q":value[:450],"langpair":source_code+"|"+code},timeout=(4,10))
+        response.raise_for_status()
+        payload=response.json()
+        translated=str((payload.get("responseData") or {}).get("translatedText") or "").strip()
+        if translated and payload.get("responseStatus",200)==200:
+            return html.unescape(translated)
+    except Exception as exc:
+        errors.append(type(exc).__name__)
+    app.logger.warning("Public translation providers unavailable: %s",",".join(errors) or "empty result")
+    return ""
+
+
 def translate_report_values(report, language):
-    """Translate all user-facing inspection values while retaining parser field keys and INR amounts."""
+    """Translate each displayed value independently; preserve field keys and all currency/number tokens."""
     codes={"English":"en","தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr",
            "Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
     code=codes.get(str(language or "English"))
-    if not code or not report:
+    if not code or not report or language=="English":
         return report
     lines=str(report).splitlines()
-    positions=[]; values=[]
     translatable={"MOST LIKELY OBJECT / CATEGORY","MOST LIKELY OBJECT","OBJECT","CATEGORY","DESCRIPTION",
         "VISIBLE DAMAGE","DAMAGE LOCATION","VISUAL CONDITION","RECOVERY DECISION","WHAT TO CHECK NEXT",
         "CONFIDENCE","BATTERY TYPE","BEFORE DAMAGE VALUE","AFTER DAMAGE VALUE"}
+    translated_any=False
+    amount_pattern=re.compile(r"₹\s*[\d,]+(?:\s*[–—-]\s*₹?\s*[\d,]+)?|\b\d+(?:\.\d+)?%")
     for i,line in enumerate(lines):
-        m=re.match(r"^(\s*(?:\d+\.\s*)?)([A-Z][A-Z /()_-]+):\s*(.*)$",line)
-        if m and m.group(2).strip() in translatable and m.group(3).strip():
-            positions.append((i,m.group(1),m.group(2).strip()))
-            values.append(m.group(3).strip())
-    try:
-        import requests
-        if values:
-            source_text="\n".join(values)
-        elif str(report).upper().startswith("NO E-WASTE DETECTED:"):
-            source_text=str(report).split(":",1)[1].strip()
-        else:
-            source_text=str(report).strip()
-        response=requests.get("https://translate.googleapis.com/translate_a/single",
-            params={"client":"gtx","sl":"auto","tl":code,"dt":"t","q":source_text},timeout=(4,9))
-        response.raise_for_status()
-        translated="".join(part[0] for part in response.json()[0] if part and part[0])
-        if not values:
-            if not translated.strip(): return report
-            return ("NO E-WASTE DETECTED: "+translated.strip()) if str(report).upper().startswith("NO E-WASTE DETECTED:") else translated.strip()
-        translated_values=translated.split("\n")
-        if len(translated_values)!=len(values):
-            app.logger.warning("Inspection translation line count mismatch; keeping source report.")
-            return report
-        for (index,prefix,key),value in zip(positions,translated_values):
-            lines[index]=prefix+key+": "+value.strip()
-        return "\n".join(lines)
-    except Exception as exc:
-        app.logger.warning("Inspection translation unavailable: %s",type(exc).__name__)
-        return report
+        match=re.match(r"^(\s*(?:\d+\.\s*)?)([A-Z][A-Z /()_-]+):\s*(.*)$",line)
+        if not match or match.group(2).strip() not in translatable or not match.group(3).strip():
+            continue
+        value=match.group(3).strip()
+        protected=[]
+        def hold(token):
+            protected.append(token)
+            return "TOKEN"+str(len(protected)-1)+"ENDTOKEN"
+        safe=amount_pattern.sub(lambda m:hold(m.group(0)),value)
+        translated=public_translate_text(safe,code,"auto")
+        if translated:
+            for n,token in enumerate(protected):
+                translated=translated.replace("TOKEN"+str(n)+"ENDTOKEN",token)
+            lines[i]=match.group(1)+match.group(2)+": "+translated
+            translated_any=True
+    if not any(re.match(r"^\s*(?:\d+\.\s*)?(?:OBJECT|CATEGORY|DESCRIPTION|VISIBLE DAMAGE|DAMAGE LOCATION):",x) for x in lines):
+        prefix=""
+        source=str(report).strip()
+        if source.upper().startswith("NO E-WASTE DETECTED:"):
+            prefix="NO E-WASTE DETECTED: "
+            source=source.split(":",1)[1].strip()
+        translated=public_translate_text(source,code,"auto")
+        return prefix+translated if translated else report
+    return "\n".join(lines) if translated_any else report
 
 
 def component_review(image_path, predictions, damage_evidence=None, language="English"):
@@ -998,10 +1023,8 @@ def translate_report_api():
         try:
             import requests
             joined="\n".join(str(x)[:100] for x in object_names[:12])
-            tr=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":codes.get(language,"en"),"dt":"t","q":joined},timeout=(4,9))
-            tr.raise_for_status()
-            translated_names="".join(part[0] for part in tr.json()[0] if part and part[0]).split("\n")
-            if len(translated_names)!=len(object_names[:12]): translated_names=[]
+            translated_names=[public_translate_text(str(name)[:100],codes.get(language,"en"),"auto") for name in object_names[:12]]
+            if any(not name for name in translated_names): translated_names=[]
         except Exception as exc:
             app.logger.warning("General-object label translation unavailable: %s",type(exc).__name__)
     elif isinstance(object_names,list):
@@ -1035,7 +1058,7 @@ def live_review():
             old_evidence=state["response"].get("damage_evidence",[])
             evidence_by_track={str(p.get("track_id")):e for p,e in zip(old_predictions,old_evidence)}
             cached["predictions"]=ewaste_predictions
-            cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached result pending refresh","summary":"No damage-model result is available for this tracked object in the current frame.","location":"No damage bounding box is available for this frame."}) for p in ewaste_predictions]
+            cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached evidence; refresh due shortly","summary":"No visible defect was confirmed in the latest stored image; this is not proof of an undamaged item.","location":"No damaged region was localised in the latest stored image."}) for p in ewaste_predictions]
             cached["throttled"]=True
             return jsonify(cached)
         quick=translate_report_values(fallback_component_report(ewaste_predictions,[]),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language)
