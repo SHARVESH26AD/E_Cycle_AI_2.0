@@ -380,3 +380,38 @@ body{background:#071321;color:#edf6ff}
 .voice-btn.listening{background:#163e53!important;border-color:#70dedb!important;color:#eaffff!important;box-shadow:0 0 0 3px #60dcd733!important}
 .robot-mouth i{display:none!important}
 .robot-companion .robot-eye i{background:#9afff2!important;box-shadow:0 0 14px #70fff3!important}
+
+/* E CYCLE 2.0 visual refinement */
+:root{--pink:#59e8d0}
+.hero-visual{perspective:1100px;overflow:visible}
+.hero-sphere{position:relative;width:min(330px,72vw);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;transform-style:preserve-3d;background:radial-gradient(circle at 30% 24%,#83fff0 0,#2b9ca7 9%,#12516b 30%,#0b2944 58%,#07182d 76%);border:1px solid #75f6e6a8;box-shadow:inset -30px -35px 60px #020b1c,inset 12px 12px 38px #9cfff533,0 0 70px #38d9d64a;animation:sphereBob 5.5s ease-in-out infinite,sphereTurn 18s linear infinite;overflow:hidden}
+.hero-sphere:before{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-linear-gradient(25deg,transparent 0 23px,#80fff01c 24px 25px,transparent 26px 48px);mask-image:radial-gradient(circle,#000 40%,transparent 74%);animation:sphereTexture 12s linear infinite}
+.hero-sphere:after{content:"";position:absolute;inset:8%;border:1px solid #9fffff35;border-radius:50%;box-shadow:inset 0 0 35px #6af4e52b}
+.hero-sphere strong{position:relative;z-index:3;text-align:center;font:900 clamp(21px,2.2vw,29px)/1.25 Manrope,sans-serif;letter-spacing:.12em;color:#edffff;text-shadow:0 2px 16px #071e35}
+.hero-sphere strong span{color:#7ff5d9}
+.sphere-grid{position:absolute;inset:-10%;border-radius:50%;background:repeating-radial-gradient(ellipse at 48% 50%,transparent 0 18px,#6bf2df18 19px 20px,transparent 21px 37px);transform:rotateX(67deg) rotateZ(-24deg);animation:sphereGrid 9s linear infinite}
+.sphere-glow{position:absolute;inset:12%;border-radius:50%;background:radial-gradient(circle at 35% 25%,#b4fff933,transparent 54%);filter:blur(8px)}
+.sphere-orbit{position:absolute;left:-13%;top:38%;width:126%;height:25%;border:1px solid #71f5e5a6;border-radius:50%;transform:rotate(-28deg);box-shadow:0 0 16px #54e9e63a}
+.orbit-two{transform:rotate(48deg);border-color:#68baff80;width:119%;left:-9%;top:40%;height:31%}
+.orbit-three{transform:rotate(88deg);border-color:#c5fff34a;width:112%;left:-6%;top:35%;height:36%}
+@keyframes sphereBob{50%{translate:0 -8px}}@keyframes sphereTurn{to{filter:hue-rotate(18deg)}}@keyframes sphereTexture{to{transform:translateX(35px) rotate(8deg)}}@keyframes sphereGrid{to{transform:rotateX(67deg) rotateZ(336deg)}}
+.robot-nose{display:none!important}
+.robot-arm{top:18px;height:64px;width:17px;transform-origin:top center;animation:relaxedArm 4.8s ease-in-out infinite!important}
+.robot-arm.arm-left{left:-19px;transform:rotate(9deg)}.robot-arm.arm-right{right:-19px;transform:rotate(-9deg);animation-delay:1.2s!important}
+.robot-arm i{bottom:-7px;left:-3px;width:23px;height:18px;border-radius:9px;background:linear-gradient(145deg,#a7d6e6,#537d9b)}
+.robot-hand{position:absolute;top:73px;left:-2px;width:23px;height:27px;border-radius:8px 8px 11px 11px;background:linear-gradient(145deg,#b8e2ed,#5e8ba5);border:1px solid #a7ddeb;display:flex;justify-content:space-evenly;align-items:flex-start;gap:1px;padding:3px 2px;transform:rotate(0deg);box-shadow:inset -3px -4px 6px #274c67}
+.robot-finger{display:block!important;width:3.5px;height:15px;border-radius:3px 3px 5px 5px;background:linear-gradient(180deg,#d9f6fa,#6e9db5);border:1px solid #4f7d98;transform:none!important}
+.robot-finger:nth-child(2){height:18px}.robot-finger:nth-child(3){height:17px}.robot-finger:nth-child(4){height:13px}
+.robot-thumb{display:block!important;position:absolute;width:7px;height:11px;right:-4px;top:10px;border-radius:5px;background:linear-gradient(180deg,#c9edf4,#648fa8);transform:rotate(-24deg);border:1px solid #4f7d98}
+.arm-right .robot-hand{left:-2px;transform:scaleX(-1)}
+@keyframes relaxedArm{0%,100%{rotate:0deg}50%{rotate:3deg}}
+.robot-companion:hover .arm-right{animation:relaxedArm 4.8s ease-in-out infinite!important}
+.robot-caption{display:none!important}.robot-chest{font-size:23px;color:#8bf5df}
+.speech-control{font-size:18px;min-width:42px}.speech-control.active{border-color:#5fe6d8;color:#7af5e2;background:#12394a}
+.chat-tools .chat-language-badge{display:none!important}
+.locator-user-icon{width:22px;height:22px;border:3px solid #fff;border-radius:50%;background:#20d7d0;box-shadow:0 0 0 6px #20d7d044,0 2px 12px #0008}
+.locator-facility-icon{width:25px;height:25px;border:2px solid #fff;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:linear-gradient(145deg,#71baff,#2e64b5);box-shadow:0 2px 12px #0008}
+.locator-facility-icon:after{content:"";display:block;width:7px;height:7px;border-radius:50%;background:#fff;margin:7px}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#10243a;color:#effaff;border:1px solid #3a617c}
+.leaflet-container{background:#0a1b2b;outline:0}.map-panel #recyclingMap{border-radius:12px;overflow:hidden}
+@media(max-width:760px){.hero-sphere{width:240px}.hero-visual{height:270px}.robot-hand{top:70px}}
