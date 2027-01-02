@@ -79,6 +79,34 @@ function renderResult(d){
   '日本語':{'WHAT IT IS':'対象物','DAMAGE & LOCATION':'損傷と場所','RECOVERY':'回収判定','BEFORE DAMAGE VALUE':'損傷前の価値','AFTER DAMAGE VALUE':'損傷後の価値','DAMAGE MODEL(S)':'損傷検出モデル','BATTERY TYPE':'バッテリーの種類','GENERAL OBJECT':'一般物体','NOT E-WASTE':'電子廃棄物ではありません','RESULT':'結果','CONFIDENCE':'信頼度'}
  };
  const tr=k=>(labels[lang]&&labels[lang][k])||k;
+ const generalMessage={
+  'தமிழ்':'இது மின்னணுக் கழிவு அல்ல. விலை அல்லது சேத மதிப்பீடு வழங்கப்படாது.',
+  'हिन्दी':'यह ई-कचरा नहीं है। कोई मूल्य या क्षति अनुमान नहीं दिया जाएगा।',
+  'తెలుగు':'ఇది ఈ-వ్యర్థం కాదు. ధర లేదా నష్టం అంచనా ఇవ్వబడదు.',
+  'ಕನ್ನಡ':'ಇದು ಇ-ತ್ಯಾಜ್ಯವಲ್ಲ. ಬೆಲೆ ಅಥವಾ ಹಾನಿ ಅಂದಾಜು ನೀಡಲಾಗುವುದಿಲ್ಲ.',
+  'മലയാളം':'ഇത് ഇ-മാലിന്യമല്ല. വിലയോ കേടുപാടിന്റെ കണക്കോ നൽകില്ല.',
+  'বাংলা':'এটি ই-বর্জ্য নয়। কোনো মূল্য বা ক্ষতির অনুমান দেওয়া হবে না.',
+  'मराठी':'ही ई-कचरा वस्तू नाही. किंमत किंवा नुकसानाचा अंदाज दिला जाणार नाही.',
+  'Español':'Es un objeto común, no un residuo electrónico. No se estima precio ni daño.',
+  'Français':'Objet courant, pas un déchet électronique. Aucune estimation de prix ou de dommage.',
+  'العربية':'هذا جسم عادي وليس نفايات إلكترونية. لا يتم تقدير السعر أو الضرر.',
+  '中文':'这是普通物体，不是电子废弃物。不提供价格或损坏估值。',
+  '日本語':'これは一般物体であり、電子廃棄物ではありません。価格や損傷の推定は行いません。'
+ };
+ const emptyMessage={
+  'தமிழ்':'இந்தக் காட்சியில் மின்னணுக் கழிவு கண்டறியப்படவில்லை.',
+  'हिन्दी':'इस दृश्य में ई-कचरा नहीं मिला。',
+  'తెలుగు':'ఈ దృశ్యంలో ఈ-వ్యర్థం గుర్తించబడలేదు.',
+  'ಕನ್ನಡ':'ಈ ದೃಶ್ಯದಲ್ಲಿ ಇ-ತ್ಯಾಜ್ಯ ಪತ್ತೆಯಾಗಿಲ್ಲ.',
+  'മലയാളം':'ഈ ദൃശ്യത്തിൽ ഇ-മാലിന്യം കണ്ടെത്തിയില്ല.',
+  'বাংলা':'এই দৃশ্যে কোনো ই-বর্জ্য শনাক্ত হয়নি।',
+  'मराठी':'या दृश्यात ई-कचरा आढळला नाही.',
+  'Español':'No se detectaron residuos electrónicos en esta imagen.',
+  'Français':'Aucun déchet électronique détecté dans cette image.',
+  'العربية':'لم يتم اكتشاف نفايات إلكترونية في هذه الصورة.',
+  '中文':'此画面中未检测到电子废弃物。',
+  '日本語':'この画像では電子廃棄物は検出されませんでした。'
+ };
  const field=(root,label,value,kind='')=>{const box=document.createElement('div');box.className='inspection-field '+kind;const k=document.createElement('small'),v=document.createElement('strong');k.textContent=tr(label);v.textContent=value;box.append(k,v);root.append(box)};
  const read=(chunk,re,fallback)=>{const m=chunk.match(re);return m&&m[1]?m[1].trim().replace(/[.]+$/,''):fallback};
  const title=document.createElement('b');title.className='inspection-section-title';title.textContent=lang==='தமிழ்'?'நேரடி ஆய்வு முடிவுகள்':lang==='हिन्दी'?'लाइव निरीक्षण परिणाम':lang==='తెలుగు'?'ప్రత్యక్ష తనిఖీ ఫలితాలు':lang==='ಕನ್ನಡ'?'ನೇರ ಪರಿಶೀಲನೆ ಫಲಿತಾಂಶಗಳು':lang==='മലയാളം'?'തത്സമയ പരിശോധനാ ഫലങ്ങൾ':'LIVE INSPECTION RESULTS';host.append(title);
@@ -100,10 +128,10 @@ function renderResult(d){
   card.append(grid);const meta=document.createElement('p');meta.className='inspection-meta';meta.textContent='Track '+(p.track_id??'—')+' · Indicative ₹ values, not a buyer quote.';card.append(meta);parent.append(card);
  };
  if(predictions.length)predictions.slice(0,20).forEach((p,i)=>draw(p,i,host));
- else {const e=document.createElement('article');e.className='inspection-card no-ewaste';e.textContent=lang==='தமிழ்'?'இந்தக் காட்சியில் மின்னணுக் கழிவு கண்டறியப்படவில்லை.':lang==='हिन्दी'?'इस दृश्य में ई-कचरा नहीं मिला।':lang==='తెలుగు'?'ఈ దృశ్యంలో ఈ-వ్యర్థం గుర్తించబడలేదు.':lang==='ಕನ್ನಡ'?'ಈ ದೃಶ್ಯದಲ್ಲಿ ಇ-ತ್ಯಾಜ್ಯ ಪತ್ತೆಯಾಗಿಲ್ಲ.':lang==='മലയാളം'?'ഈ ദൃശ്യത്തിൽ ഇ-മാലിന്യം കണ്ടെത്തിയില്ല.':'NO E-WASTE DETECTED · No non-electronic item is priced.';host.append(e)}
+ else {const e=document.createElement('article');e.className='inspection-card no-ewaste';e.textContent=emptyMessage[lang]||'NO E-WASTE DETECTED · No non-electronic item is priced.';host.append(e)}
  if(general.length){
   const heading=document.createElement('h3');heading.className='general-results-title';heading.textContent=tr('GENERAL OBJECT')+' · '+tr('NOT E-WASTE');host.append(heading);
-  general.slice(0,12).forEach(p=>{const card=document.createElement('article');card.className='inspection-card general-object-card';const top=document.createElement('div');top.className='inspection-card-head';const h=document.createElement('h3');h.textContent=p.display_name||p.name||'Common object';const badge=document.createElement('span');badge.className='inspection-confidence neutral-confidence';badge.textContent=tr('NOT E-WASTE');top.append(h,badge);const grid=document.createElement('div');grid.className='inspection-fields';field(grid,'RESULT',lang==='தமிழ்'?'இது மின்னணுக் கழிவு அல்ல. விலை அல்லது சேத மதிப்பீடு வழங்கப்படாது.':lang==='हिन्दी'?'यह ई-कचरा नहीं है। कोई मूल्य या क्षति अनुमान नहीं दिया जाएगा।':lang==='తెలుగు'?'ఇది ఈ-వ్యర్థం కాదు. ధర లేదా నష్టం అంచనా ఇవ్వబడదు.':lang==='ಕನ್ನಡ'?'ಇದು ಇ-ತ್ಯಾಜ್ಯವಲ್ಲ. ಬೆಲೆ ಅಥವಾ ಹಾನಿ ಅಂದಾಜು ನೀಡಲಾಗುವುದಿಲ್ಲ.':lang==='മലയാളം'?'ഇത് ഇ-മാലിന്യമല്ല. വിലയോ കേടുപാടിന്റെ കണക്കോ നൽകില്ല.':'Common object recognised by general YOLO. No e-waste valuation or damage estimate applies.');field(grid,'CONFIDENCE',(Number(p.confidence||0)*100).toFixed(0)+'%');card.append(top,grid);host.append(card)});
+  general.slice(0,12).forEach(p=>{const card=document.createElement('article');card.className='inspection-card general-object-card';const top=document.createElement('div');top.className='inspection-card-head';const h=document.createElement('h3');h.textContent=p.display_name||p.name||'Common object';const badge=document.createElement('span');badge.className='inspection-confidence neutral-confidence';badge.textContent=tr('NOT E-WASTE');top.append(h,badge);const grid=document.createElement('div');grid.className='inspection-fields';field(grid,'RESULT',generalMessage[lang]||'Common object recognised by general YOLO. No e-waste valuation or damage estimate applies.');field(grid,'CONFIDENCE',(Number(p.confidence||0)*100).toFixed(0)+'%');card.append(top,grid);host.append(card)});
  }
  const note=document.createElement('p');note.className='disclaimer';note.textContent='Indicative values only · Function, weight and electrical safety require physical checks.';host.append(note);
  $('analysisOutput').innerHTML='';const outTitle=document.createElement('h2');outTitle.textContent='Inspection results';$('analysisOutput').append(outTitle);
