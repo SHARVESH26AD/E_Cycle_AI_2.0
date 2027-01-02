@@ -840,7 +840,7 @@ def track():
         combined=fuse_specialist_and_general(specialist,general) if general else specialist
         ewaste=[p for p in combined if canonical_ewaste_label(p.get("name"))]
         other=[p for p in combined if not canonical_ewaste_label(p.get("name"))]
-        ewaste=assign_track_ids(ewaste)
+        ewaste=assign_track_ids(enrich_predictions(ewaste))
         app.logger.info("Live YOLO frame: %d e-waste and %d general-object detections; ensemble=%s",len(ewaste),len(other),ensemble_used)
         return jsonify(provider="roboflow-ewaste-plus-general-yolo",predictions=ewaste,general_predictions=other,tracking=True,
                        specialist_models=["e-waste-dataset-r0ojc/43","balanced-e-waste-dataset/3","pcb-collect/1","e-waste-detection-model/5"],
@@ -853,6 +853,105 @@ def track():
     finally:
         try: os.unlink(path)
         except OSError: pass
+
+MATERIAL_PROFILES=[
+    (("wire","cable","cord"),"Wires & cables","Copper conductor; PVC or rubber insulation (category estimate)",0.15,20,180),
+    (("pcb","circuit","motherboard","board"),"PCBs & circuit boards","Copper traces; glass-fibre/epoxy laminate; solder and electronic parts",0.28,30,320),
+    (("battery","cell"),"Batteries","Battery casing and electrode materials; chemistry not verified by a normal camera",0.30,10,220),
+    (("charger","adapter","power supply"),"Chargers & adapters","Copper; plastic casing; steel parts; small circuit board",0.22,8,90),
+    (("ram","memory"),"Memory modules","PCB laminate; copper contacts; silicon memory chips",0.04,20,180),
+    (("chip","ic","processor","cpu"),"ICs & chips","Silicon die; copper or gold-plated contacts; resin package",0.015,10,300),
+    (("phone","mobile"),"Phones & handheld devices","Glass; aluminium or plastic; copper; PCB; battery (mixed)",0.20,40,350),
+    (("laptop","notebook"),"Computers & laptops","Aluminium/plastic; copper; PCB; glass; battery (mixed)",1.80,120,1200),
+    (("screen","monitor","display"),"Screens & displays","Glass; aluminium/plastic frame; copper; circuit boards",2.50,70,700),
+    (("connector","plug","socket"),"Plugs & connectors","Copper/brass contacts; plastic insulation",0.06,5,45),
+    (("keyboard","mouse"),"Input devices","ABS plastic; copper; small PCB and metal contacts",0.35,10,80),
+    (("router","network switch","modem"),"Network equipment","Plastic/steel casing; copper; PCB; silicon components",0.45,20,180),
+    (("printer","scanner"),"Printers & scanners","Steel; plastic; copper; motors; circuit boards",4.0,80,600),
+    (("speaker","headphone","earphone","headset"),"Audio equipment","Plastic/metal; copper wire; magnet; circuit board",0.20,8,110),
+    (("fan","motor"),"Motors & fans","Copper windings; steel; aluminium; plastic",1.6,50,450),
+    (("ups","inverter"),"UPS & inverters","Steel; copper; power electronics; battery (if included)",6.0,120,1000),
+    (("bulb","lamp","cfl"),"Lamps & bulbs","Glass/plastic; aluminium; small circuit/electrical parts",0.08,2,35),
+    (("tv","television"),"Televisions","Glass; plastics; steel; copper; circuit boards",8.0,150,1200),
+    (("refrigerator","fridge"),"Large appliances","Steel; aluminium; copper; plastics; insulation",35.0,350,2600),
+    (("capacitor","resistor","component"),"Electronic components","Copper/metal leads; ceramic or resin body; silicon varies by part",0.02,2,80)
+]
+
+def material_profile(name):
+    label=str(name or "").lower()
+    match=next((p for p in MATERIAL_PROFILES if any(k in label for k in p[0])),None)
+    if not match:
+        return {"product_group":"Other e-waste","material_type":"Mixed electronic materials; exact composition not visually verified",
+            "estimated_weight_kg":0.25,"estimated_weight_kg_range":[0.1,0.5],
+            "estimated_recovery_value_inr_range":[5,100],"material_method":"YOLO-category estimate"}
+    _,group,materials,weight,low,high=match
+    return {"product_group":group,"material_type":materials,
+        "estimated_weight_kg":weight,"estimated_weight_kg_range":[round(weight*.65,3),round(weight*1.35,3)],
+        "estimated_recovery_value_inr_range":[low,high],"material_method":"YOLO-category estimate; not laboratory verified"}
+
+def enrich_predictions(predictions):
+    enriched=[]
+    for item in (predictions or [])[:20]:
+        if not isinstance(item,dict): continue
+        row=dict(item)
+        row.update(material_profile(row.get("name") or row.get("raw_label")))
+        row.setdefault("recovery_decision","RECYCLABLE · pending physical and safety checks")
+        row.setdefault("recommended_action","Keep dry and separate; route to an authorised e-waste recycler after safe handling checks.")
+        enriched.append(row)
+    return enriched
+
+def attach_damage_metadata(predictions,evidence):
+    evidence=evidence if isinstance(evidence,list) else []
+    for index,item in enumerate(predictions):
+        ev=evidence[index] if index<len(evidence) and isinstance(evidence[index],dict) else {}
+        summary=str(ev.get("summary") or "No visible damage was confirmed; this is not proof of an undamaged item.")
+        item["visible_damage"]=summary
+        item["damage_location"]=str(ev.get("location") or "No damaged region was localised in this image.")
+        labels=" ".join(str(x.get("label","")) for x in ev.get("findings",[]) if isinstance(x,dict)).lower()
+        severe=bool(re.search(r"completely destroyed|fully destroyed|burnt through|melted through|shattered beyond repair",summary.lower()+" "+labels))
+        item["recovery_decision"]="NOT RECOVERABLE · visible destruction requires confirmation" if severe else "RECYCLABLE · pending physical and safety checks"
+        item["recommended_action"]=("Isolate safely; do not power on. Arrange specialist hazardous-waste assessment." if "battery" in str(item.get("name","")).lower()
+            else "Keep dry; do not dismantle. Route to an authorised e-waste recycler for material recovery.")
+        item["damage_severity"]="severe visible damage" if severe else ("defect detected" if ev.get("findings") else "no target defect confirmed")
+    return predictions
+
+def condition_factor(evidence):
+    if not isinstance(evidence,dict): return 0.62
+    text=(str(evidence.get("summary",""))+" "+" ".join(str(x.get("label","")) for x in evidence.get("findings",[]) if isinstance(x,dict))).lower()
+    if re.search(r"completely destroyed|fully destroyed|burnt through|melted through|shattered beyond repair",text): return 0.08
+    if re.search(r"burn|swollen|open circuit|broken|crack|cracked|corrosion|corroded|missing|short spur|mouse bite",text): return 0.35
+    if evidence.get("findings"): return 0.55
+    if "models ran" in str(evidence.get("model_status","")).lower(): return 0.82
+    return 0.62
+
+def adjust_rupee_range(value,factor):
+    nums=[int(x.replace(",","")) for x in re.findall(r"\d[\d,]*",str(value))]
+    if len(nums)<2: return value
+    lo=max(0,int(round(nums[0]*factor/10)*10))
+    hi=max(lo,int(round(nums[1]*factor/10)*10))
+    return "₹"+format(lo,",")+"–₹"+format(hi,",")
+
+def insert_material_fields(report,predictions):
+    blocks=re.split(r"(?=^\s*\d+\.\s*(?:MOST LIKELY OBJECT|OBJECT|CATEGORY))",str(report or ""),flags=re.I|re.M)
+    out=[]
+    for index,block in enumerate(blocks):
+        if not block.strip(): continue
+        if index<len(predictions) and "MATERIAL INTELLIGENCE:" not in block.upper():
+            item=predictions[index]
+            addition="MATERIAL INTELLIGENCE: "+str(item.get("material_type","Mixed electronic materials; composition not verified"))
+            desc=re.search(r"(?im)^\s*DESCRIPTION\s*[:—-][^\n]*",block)
+            if desc: block=block[:desc.end()]+"\n"+addition+block[desc.end():]
+            else: block=block.rstrip()+"\n"+addition
+        out.append(block.strip())
+    return "\n\n".join(out) if out else str(report or "")
+
+def local_scan_time(value):
+    try:
+        parsed=datetime.strptime(str(value),"%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+        return parsed.astimezone(ZoneInfo("Asia/Kolkata"))
+    except Exception:
+        return datetime.now(ZoneInfo("Asia/Kolkata"))
+
 
 def fallback_component_report(predictions, damage_evidence=None):
     """Transparent estimate-only report when multimodal visual AI is unavailable."""
@@ -888,11 +987,17 @@ def fallback_component_report(predictions, damage_evidence=None):
         label,before,after=(match[1],match[2],match[3]) if match else (str(item.get("name","Electronic item")).title(),"₹100–₹10,000","₹0–₹2,000")
         confidence=round(float(item.get("confidence",0) or 0)*100)
         evidence=(damage_evidence[n-1] if isinstance(damage_evidence,list) and len(damage_evidence)>=n else {})
+        after=adjust_rupee_range(after,condition_factor(evidence))
+        item.update(material_profile(item.get("name","")))
+        materials=item.get("material_type","Mixed electronic materials; exact composition not visually verified")
+        weight=item.get("estimated_weight_kg_range",[0.1,0.5])
         damage_summary=evidence.get("summary","No visible damage confirmed in this image; close-up inspection is recommended. This does not prove the item is undamaged.")
         damage_location=evidence.get("location","No damaged pixel region was identified in this frame.")
         reports.append(
             f"{n}. OBJECT: {label} (detector confidence {confidence}%).\n"
             "DESCRIPTION: E-waste category identified by specialist YOLO.\n"
+            f"MATERIAL INTELLIGENCE: {materials} (YOLO-category estimate; not laboratory verified).\n"
+            f"ESTIMATED WEIGHT: {weight[0]}–{weight[1]} kg (category-average estimate).\n"
             f"VISIBLE DAMAGE: {damage_summary}\n"
             f"DAMAGE LOCATION: {damage_location}\n"
             "VISUAL CONDITION: Not function-tested.\n"
@@ -1042,11 +1147,29 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
             try:
                 answer,model=groq_generate(contents,"You are E BOT's fast e-waste visual inspection specialist. Return concise labelled key-value fields.",650)
                 clean=sanitize_ewaste_review(answer)
+                clean=insert_material_fields(clean,enrich_predictions(predictions))
+                blocks=re.split(r"(?=^\s*\d+\.\s*(?:MOST LIKELY OBJECT|OBJECT|CATEGORY))",clean,flags=re.I|re.M)
+                for idx,block in enumerate(blocks):
+                    if idx>=len(predictions) or not block.strip(): continue
+                    match=re.search(r"(?im)^\s*AFTER DAMAGE VALUE\s*[:—-]\s*(.+)$",block)
+                    if match:
+                        ev=damage_evidence[idx] if isinstance(damage_evidence,list) and idx<len(damage_evidence) else {}
+                        adjusted=adjust_rupee_range(match.group(1),condition_factor(ev))
+                        clean=clean.replace(match.group(0),"AFTER DAMAGE VALUE: "+adjusted,1)
                 return translate_report_values(clean,language)
             except Exception as groq_exc:
                 app.logger.warning("Fast backup visual AI unavailable: %s",type(groq_exc).__name__)
         answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Return concise labelled key-value fields.",650)
         clean=sanitize_ewaste_review(answer)
+        clean=insert_material_fields(clean,enrich_predictions(predictions))
+        blocks=re.split(r"(?=^\s*\d+\.\s*(?:MOST LIKELY OBJECT|OBJECT|CATEGORY))",clean,flags=re.I|re.M)
+        for idx,block in enumerate(blocks):
+            if idx>=len(predictions) or not block.strip(): continue
+            match=re.search(r"(?im)^\s*AFTER DAMAGE VALUE\s*[:—-]\s*(.+)$",block)
+            if match:
+                ev=damage_evidence[idx] if isinstance(damage_evidence,list) and idx<len(damage_evidence) else {}
+                adjusted=adjust_rupee_range(match.group(1),condition_factor(ev))
+                clean=clean.replace(match.group(0),"AFTER DAMAGE VALUE: "+adjusted,1)
         return translate_report_values(clean,language)
     except Exception as exc:
         app.logger.warning("Visual AI providers unavailable; using YOLO category fallback: %s",type(exc).__name__)
@@ -1089,7 +1212,7 @@ def live_review():
         if not isinstance(predictions,list): predictions=[]
     except Exception:
         predictions=[]
-    ewaste_predictions=[p for p in predictions[:20] if canonical_ewaste_label(p.get("name") or p.get("raw_label"))]
+    ewaste_predictions=enrich_predictions([p for p in predictions[:20] if canonical_ewaste_label(p.get("name") or p.get("raw_label"))])
     language=request.form.get("language","English")
     user_key=str(session.get("uid","anonymous"))
     state=_VISUAL_REVIEW_STATE.get(user_key,{})
@@ -1178,8 +1301,10 @@ def analyze():
                     if canonical:
                         predictions.append({"name":canonical,"raw_label":label,"confidence":round(float(box.conf[0]),3),"box":[round(float(x),3) for x in box.xyxy[0].tolist()],"category":"e-waste component candidate"})
             notice="E-waste-only model output. Non-electronic classes are excluded."
-            save_scan("local-yolo",predictions,quality,notice)
+            predictions=enrich_predictions(predictions)
             damage_evidence=roboflow_damage_review(path,predictions)
+            attach_damage_metadata(predictions,damage_evidence)
+            save_scan("local-yolo",predictions,quality,notice)
             components=component_review(path,predictions,damage_evidence,request.form.get("language","English"))
             if not components: components=translate_report_values(fallback_component_report(predictions,damage_evidence),request.form.get("language","English"))
             return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice,component_insights=components,damage_evidence=damage_evidence,recovery_value=None)
@@ -1188,8 +1313,10 @@ def analyze():
         raw,ensemble_used=roboflow_ensemble(path)
         preds=raw.get("predictions",[])
         notice="E-waste-only specialist model predictions; people and general objects are excluded."
-        save_scan("roboflow",preds,quality,notice)
+        preds=enrich_predictions(preds)
         damage_evidence=roboflow_damage_review(path,preds)
+        attach_damage_metadata(preds,damage_evidence)
+        save_scan("roboflow",preds,quality,notice)
         components=component_review(path,preds,damage_evidence,request.form.get("language","English"))
         if not components: components=translate_report_values(fallback_component_report(preds,damage_evidence),request.form.get("language","English"))
         return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice=notice,component_insights=components,damage_evidence=damage_evidence,recovery_value=None)
@@ -1203,20 +1330,72 @@ def analyze():
 @app.get("/api/history")
 @login_required
 def history_api():
-    rows=db().execute("SELECT id,provider,predictions,quality_warnings,notice,created_at FROM scans WHERE user_id=? ORDER BY id DESC LIMIT 100",(session["uid"],)).fetchall()
-    return jsonify(items=[{"id":r["id"],"provider":r["provider"],"predictions":json.loads(r["predictions"] or "[]"),"quality_warnings":json.loads(r["quality_warnings"] or "[]"),"notice":r["notice"],"created_at":r["created_at"]} for r in rows])
+    rows=db().execute("SELECT id,provider,predictions,quality_warnings,notice,created_at FROM scans WHERE user_id=? ORDER BY id DESC LIMIT 200",(session["uid"],)).fetchall()
+    today=datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    items=[]
+    for row in rows:
+        local_time=local_scan_time(row["created_at"])
+        if local_time.date()!=today: continue
+        predictions=json.loads(row["predictions"] or "[]")
+        for prediction in predictions:
+            if isinstance(prediction,dict):
+                prediction.setdefault("recommended_action","Keep dry and route to an authorised e-waste recycler.")
+        items.append({"id":row["id"],"provider":row["provider"],"predictions":predictions,
+            "quality_warnings":json.loads(row["quality_warnings"] or "[]"),"notice":row["notice"],
+            "created_at":local_time.strftime("%d %b %Y, %I:%M:%S %p"),"time":local_time.strftime("%I:%M %p")})
+    return jsonify(items=items,day=today.isoformat(),timezone="Asia/Kolkata")
 
 @app.get("/api/analytics")
 @login_required
 def analytics_api():
-    rows=db().execute("SELECT predictions FROM scans WHERE user_id=?",(session["uid"],)).fetchall()
-    counts={}
-    total=0
-    for row in rows:
+    rows=db().execute("SELECT predictions,created_at FROM scans WHERE user_id=? ORDER BY id DESC LIMIT 2000",(session["uid"],)).fetchall()
+    today=datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    today_rows=[row for row in rows if local_scan_time(row["created_at"]).date()==today]
+    items=[]
+    for row in today_rows:
+        at=local_scan_time(row["created_at"])
         for item in json.loads(row["predictions"] or "[]"):
-            name=str(item.get("name","Unknown"))
-            counts[name]=counts.get(name,0)+1
-            total+=1
-    return jsonify(scans=len(rows),detections=total,classes=[{"name":k,"count":v} for k,v in sorted(counts.items(),key=lambda x:-x[1])],last_scan=db().execute("SELECT created_at FROM scans WHERE user_id=? ORDER BY id DESC LIMIT 1",(session["uid"],)).fetchone()["created_at"] if rows else None)
+            if isinstance(item,dict):
+                profile=material_profile(item.get("name",""))
+                item.setdefault("product_group",profile["product_group"])
+                item.setdefault("material_type",profile["material_type"])
+                item.setdefault("estimated_weight_kg_range",profile["estimated_weight_kg_range"])
+                item.setdefault("estimated_recovery_value_inr_range",profile["estimated_recovery_value_inr_range"])
+                item.setdefault("recovery_decision","RECYCLABLE · pending physical and safety checks")
+                items.append((item,at))
+    product_counts={}
+    material_counts={}
+    recyclable=0
+    not_recoverable=0
+    weight_low=weight_high=value_low=value_high=0.0
+    for item,_ in items:
+        group=str(item.get("product_group","Other e-waste"))
+        product_counts[group]=product_counts.get(group,0)+1
+        mat=str(item.get("material_type","Mixed electronic materials"))
+        material_counts[mat]=material_counts.get(mat,0)+1
+        decision=str(item.get("recovery_decision","RECYCLABLE")).upper()
+        if "NOT RECOVERABLE" in decision: not_recoverable+=1
+        else: recyclable+=1
+        wr=item.get("estimated_weight_kg_range",[0.1,0.5])
+        vr=item.get("estimated_recovery_value_inr_range",[5,100])
+        try: weight_low+=float(wr[0]); weight_high+=float(wr[1])
+        except Exception: pass
+        try: value_low+=float(vr[0]); value_high+=float(vr[1])
+        except Exception: pass
+    ranked=sorted(product_counts.items(),key=lambda x:(-x[1],x[0]))[:4]
+    defaults=["Batteries","Wires & cables","PCBs & circuit boards","Devices & appliances"]
+    bars=[{"name":name,"count":count} for name,count in ranked]
+    used={x["name"] for x in bars}
+    for name in defaults:
+        if len(bars)>=4: break
+        if name not in used: bars.append({"name":name,"count":0}); used.add(name)
+    other_count=max(0,len(items)-sum(x["count"] for x in bars))
+    bars.append({"name":"Others","count":other_count})
+    return jsonify(day=today.isoformat(),timezone="Asia/Kolkata",scans=len(today_rows),detections=len(items),
+        total_scans=len(today_rows),total_products=len(items),weight_kg_range=[round(weight_low,2),round(weight_high,2)],
+        rupees_saved_range=[round(value_low),round(value_high)],recyclable=recyclable,not_recoverable=not_recoverable,
+        product_bars=bars,materials=[{"name":name,"count":count} for name,count in sorted(material_counts.items(),key=lambda x:-x[1])[:8]],
+        classes=[{"name":name,"count":count} for name,count in sorted(product_counts.items(),key=lambda x:-x[1])],
+        last_scan=local_scan_time(today_rows[0]["created_at"]).strftime("%I:%M %p") if today_rows else None)
 
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.getenv("PORT",5000)))
