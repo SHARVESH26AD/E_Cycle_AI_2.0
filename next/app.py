@@ -725,11 +725,11 @@ def fallback_component_report(predictions, damage_evidence=None):
         damage_location=evidence.get("location","Not model-localised.")
         reports.append(
             f"{n}. OBJECT: {label} (detector confidence {confidence}%).\n"
-            "DESCRIPTION: Category inferred from detector label; this fallback is not a pixel-level damage model.\n"
+            "DESCRIPTION: E-waste category identified by specialist YOLO.\n"
             f"VISIBLE DAMAGE: {damage_summary}\n"
             f"DAMAGE LOCATION: {damage_location}\n"
-            "VISUAL CONDITION: Not function-tested; treat as unverified.\n"
-            "RECOVERY DECISION: Likely recyclable pending inspection; reusable only after functional and electrical-safety testing; not recoverable only after qualified inspection.\n"
+            "VISUAL CONDITION: Not function-tested.\n"
+            "RECOVERY DECISION: Recyclable pending checks; reuse needs safety testing.\n"
             f"BEFORE DAMAGE VALUE: {before} (indicative intact-category estimate).\n"
             f"AFTER DAMAGE VALUE: {after} (indicative condition-adjusted estimate; assumes visible damage/unknown function).")
     return "\n\n".join(reports)
