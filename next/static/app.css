@@ -116,3 +116,13 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4fe4ee!import
 @keyframes thumbMove{0%,100%{transform:rotate(-38deg)}50%{transform:rotate(5deg)}}
 @keyframes thumbPose{0%,100%{transform:rotate(0)}50%{transform:rotate(-25deg) translateY(-3px)}}
 @media(max-width:760px){.robot-companion{animation:robotFloat 4s ease-in-out infinite}.robot-companion .robot-head{animation:headMove 6s ease-in-out infinite}.robot-companion.speaking .robot-head{animation:headTalk .45s ease-in-out infinite alternate}}
+
+.robot-companion.gesture-point .arm-right{animation:robotPoint .65s ease-in-out 2 alternate}
+.robot-companion.gesture-point .arm-right .robot-hand{transform:rotate(-25deg)}
+.robot-companion.gesture-nod .robot-head{animation:robotNod .28s ease-in-out 4 alternate}
+.robot-companion.gesture-shake .robot-head{animation:robotShake .22s ease-in-out 5 alternate}
+.robot-companion.gesture-wave .arm-right{animation:wave .38s ease-in-out 4 alternate}
+.robot-companion.gesture-thumb .arm-right .robot-hand{animation:thumbPose .55s ease-in-out 2}
+@keyframes robotPoint{to{transform:rotate(-72deg)}}
+@keyframes robotNod{to{transform:rotate(8deg) translateY(2px)}}
+@keyframes robotShake{to{transform:rotate(-7deg)}}
