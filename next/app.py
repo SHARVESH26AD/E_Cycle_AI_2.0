@@ -1,4 +1,6 @@
-import os, re, json, base64, sqlite3, tempfile, time, html
+import os, re, json, base64, sqlite3, tempfile, time, html, secrets, hashlib
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, Response
@@ -30,6 +32,52 @@ def init_db():
         db().execute("CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, provider TEXT, predictions TEXT NOT NULL, quality_warnings TEXT, notice TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(user_id) REFERENCES users(id))")
         db().commit()
 init_db()
+
+# Additive schema migrations preserve existing account and scan records.
+with app.app_context():
+    columns={row["name"] for row in db().execute("PRAGMA table_info(users)").fetchall()}
+    for name,definition in (("email","TEXT"),("oauth_provider","TEXT"),("oauth_subject","TEXT")):
+        if name not in columns:
+            db().execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
+    db().execute("CREATE UNIQUE INDEX IF NOT EXISTS users_oauth_identity ON users(oauth_provider,oauth_subject) WHERE oauth_provider IS NOT NULL AND oauth_subject IS NOT NULL")
+    db().commit()
+
+from authlib.integrations.flask_client import OAuth
+oauth=OAuth(app)
+google_oauth=oauth.register(
+    name="google",
+    client_id=os.getenv("GOOGLE_CLIENT_ID"),
+    client_secret=os.getenv("GOOGLE_CLIENT_SECRET"),
+    server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+    client_kwargs={"scope":"openid email profile"}
+)
+
+def oauth_user_login(provider,subject,email,name):
+    email=(email or "").strip().lower()
+    display=(name or "").strip() or (email.split("@")[0] if email else provider.title()+" user")
+    row=db().execute("SELECT id,username FROM users WHERE oauth_provider=? AND oauth_subject=?",(provider,subject)).fetchone()
+    if not row and email:
+        row=db().execute("SELECT id,username FROM users WHERE lower(email)=? AND oauth_provider IS NULL",(email,)).fetchone()
+        if row:
+            db().execute("UPDATE users SET oauth_provider=?,oauth_subject=?,email=? WHERE id=?",(provider,subject,email,row["id"]))
+    if not row:
+        base=re.sub(r"[^a-z0-9_-]+","-",display.lower()).strip("-_")[:22] or provider+"-user"
+        username=base
+        while db().execute("SELECT 1 FROM users WHERE username=?",(username,)).fetchone():
+            username=base+"-"+secrets.token_hex(3)
+        cur=db().execute("INSERT INTO users(username,password,email,oauth_provider,oauth_subject) VALUES(?,?,?,?,?)",
+            (username,generate_password_hash(secrets.token_urlsafe(36)),email or None,provider,subject))
+        user_id=cur.lastrowid
+    else:
+        user_id=row["id"]
+        db().execute("UPDATE users SET email=COALESCE(email,?) WHERE id=?",(email or None,user_id))
+    db().commit()
+    session.clear()
+    session["uid"]=user_id
+    session["username"]=display
+    session["email"]=email
+    session["auth_provider"]=provider
+    return user_id
 
 def login_required(fn):
     @wraps(fn)
@@ -102,9 +150,97 @@ def provider_health():
     return jsonify(result)
 
 @app.get("/login")
-def login(): return render_template("auth.html",mode="login")
+def login():
+    if session.get("uid"): return redirect(url_for("home"))
+    return render_template("auth.html",mode="login",
+        google_ready=bool(os.getenv("GOOGLE_CLIENT_ID") and os.getenv("GOOGLE_CLIENT_SECRET")),
+        apple_ready=bool(os.getenv("APPLE_CLIENT_ID") and os.getenv("APPLE_TEAM_ID") and os.getenv("APPLE_KEY_ID") and os.getenv("APPLE_PRIVATE_KEY")),
+        error=request.args.get("error",""))
+
 @app.get("/register")
-def register(): return render_template("auth.html",mode="register")
+def register():
+    if session.get("uid"): return redirect(url_for("home"))
+    return render_template("auth.html",mode="register",
+        google_ready=bool(os.getenv("GOOGLE_CLIENT_ID") and os.getenv("GOOGLE_CLIENT_SECRET")),
+        apple_ready=bool(os.getenv("APPLE_CLIENT_ID") and os.getenv("APPLE_TEAM_ID") and os.getenv("APPLE_KEY_ID") and os.getenv("APPLE_PRIVATE_KEY")),
+        error=request.args.get("error",""))
+
+@app.get("/auth/google")
+def google_login():
+    if not (os.getenv("GOOGLE_CLIENT_ID") and os.getenv("GOOGLE_CLIENT_SECRET")):
+        return redirect(url_for("login",error="Google sign-in is not connected yet. Configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the hosting environment."))
+    nonce=secrets.token_urlsafe(24)
+    session["google_nonce"]=nonce
+    callback=url_for("google_callback",_external=True)
+    return google_oauth.authorize_redirect(callback,nonce=nonce)
+
+@app.get("/auth/google/callback")
+def google_callback():
+    try:
+        token=google_oauth.authorize_access_token()
+        nonce=session.pop("google_nonce",None)
+        profile=google_oauth.parse_id_token(token,nonce=nonce)
+        if not profile or not profile.get("sub") or not profile.get("email") or profile.get("email_verified") is not True:
+            raise ValueError("Google did not return a verified email identity.")
+        oauth_user_login("google",str(profile["sub"]),profile["email"],profile.get("name"))
+        return redirect(url_for("home"))
+    except Exception as exc:
+        app.logger.warning("Google sign-in failed: %s",type(exc).__name__)
+        return redirect(url_for("login",error="Google sign-in could not be completed. Please try again."))
+
+def apple_client_secret():
+    import jwt
+    now=int(time.time())
+    key=(os.getenv("APPLE_PRIVATE_KEY") or "").replace("\\n","\n")
+    payload={"iss":os.getenv("APPLE_TEAM_ID"),"iat":now,"exp":now+300,
+        "aud":"https://appleid.apple.com","sub":os.getenv("APPLE_CLIENT_ID")}
+    return jwt.encode(payload,key,algorithm="ES256",headers={"kid":os.getenv("APPLE_KEY_ID")})
+
+@app.get("/auth/apple")
+def apple_login():
+    required=("APPLE_CLIENT_ID","APPLE_TEAM_ID","APPLE_KEY_ID","APPLE_PRIVATE_KEY")
+    if not all(os.getenv(key) for key in required):
+        return redirect(url_for("login",error="Apple sign-in is not connected yet. Configure the Apple Service ID, Team ID, Key ID and private key."))
+    from urllib.parse import urlencode
+    state=secrets.token_urlsafe(24)
+    nonce=secrets.token_urlsafe(24)
+    session["apple_state"]=state
+    session["apple_nonce"]=nonce
+    query=urlencode({"client_id":os.getenv("APPLE_CLIENT_ID"),"redirect_uri":url_for("apple_callback",_external=True),
+        "response_type":"code","response_mode":"query","scope":"name email","state":state,"nonce":nonce})
+    return redirect("https://appleid.apple.com/auth/authorize?"+query)
+
+@app.get("/auth/apple/callback")
+def apple_callback():
+    try:
+        import requests, jwt
+        state=request.args.get("state","")
+        saved_state=session.pop("apple_state","")
+        if not state or not saved_state or not secrets.compare_digest(state,saved_state):
+            raise ValueError("Apple OAuth state did not match.")
+        code=request.args.get("code","")
+        if not code: raise ValueError("Apple did not return an authorization code.")
+        response=requests.post("https://appleid.apple.com/auth/token",data={
+            "client_id":os.getenv("APPLE_CLIENT_ID"),"client_secret":apple_client_secret(),
+            "code":code,"grant_type":"authorization_code",
+            "redirect_uri":url_for("apple_callback",_external=True)},timeout=(5,15))
+        response.raise_for_status()
+        identity=response.json().get("id_token")
+        if not identity: raise ValueError("Apple did not return an identity token.")
+        key=jwt.PyJWKClient("https://appleid.apple.com/auth/keys").get_signing_key_from_jwt(identity).key
+        claims=jwt.decode(identity,key,algorithms=["RS256"],audience=os.getenv("APPLE_CLIENT_ID"),issuer="https://appleid.apple.com")
+        expected=session.pop("apple_nonce","")
+        if not expected or not secrets.compare_digest(str(claims.get("nonce","")),expected):
+            raise ValueError("Apple nonce validation failed.")
+        email=claims.get("email","")
+        if not email or claims.get("email_verified") not in (True,"true","1"):
+            raise ValueError("Apple did not return a verified email.")
+        oauth_user_login("apple",str(claims["sub"]),email,email.split("@")[0])
+        return redirect(url_for("home"))
+    except Exception as exc:
+        app.logger.warning("Apple sign-in failed: %s",type(exc).__name__)
+        return redirect(url_for("login",error="Apple sign-in could not be completed. Please try again."))
+
 @app.post("/auth")
 def auth():
     mode=request.form.get("mode","login")
@@ -123,128 +259,42 @@ def auth():
         if not row or not check_password_hash(row["password"],password):
             return render_template("auth.html",mode=mode,error="Username or password is incorrect."),401
         session["uid"]=row["id"]; session["username"]=username
-    return redirect("/")
+    return redirect("/dashboard")
 @app.get("/logout")
-def logout(): session.clear(); return redirect("/login")
+def logout(): session.clear(); return redirect("/")
 
 @app.get("/")
+def entry():
+    return render_template("intro.html",signed_in=bool(session.get("uid")))
+
+@app.get("/dashboard")
 @login_required
-def home(): return render_template("index.html",username=session.get("username",""))
+def home():
+    return render_template("index.html",username=session.get("username",""),email=session.get("email",""))
 
 @app.post("/api/speak")
 @login_required
 def speak_audio():
     data=request.get_json(silent=True) or {}
     text=str(data.get("text","")).strip()[:1800]
-    # Remove Markdown and markup before synthesis so punctuation is not spoken aloud.
     text=re.sub(r"!\[([^\]]*)\]\([^)]+\)",r"\1",text)
     text=re.sub(r"\[([^\]]+)\]\([^)]+\)",r"\1",text)
     text=re.sub(r"https?://\S+"," ",text)
     text=re.sub(r"(?m)^\s{0,3}#{1,6}\s*|^\s*>\s?","",text)
     text=re.sub(r"\*\*|__|~~|[*_]|[{}\[\]<>|#]"," ",text)
     text=re.sub(r"\s+"," ",text).strip()
-    lang=str(data.get("language","Auto"))
     if not text: return jsonify(error="No speech text."),400
-    voices={"English":"en-IN-NeerjaNeural","தமிழ்":"ta-IN-PallaviNeural","हिन्दी":"hi-IN-SwaraNeural","తెలుగు":"te-IN-ShrutiNeural","ಕನ್ನಡ":"kn-IN-SapnaNeural","മലയാളം":"ml-IN-SobhanaNeural","বাংলা":"bn-IN-TanishaaNeural","मराठी":"mr-IN-AarohiNeural","Español":"es-ES-ElviraNeural","Français":"fr-FR-DeniseNeural","العربية":"ar-SA-ZariyahNeural","中文":"zh-CN-XiaoxiaoNeural","日本語":"ja-JP-NanamiNeural"}
-    language_names={"தமிழ்":"Tamil","हिन्दी":"Hindi","తెలుగు":"Telugu","ಕನ್ನಡ":"Kannada","മലയാളം":"Malayalam","বাংলা":"Bengali","मराठी":"Marathi","Español":"Spanish","Français":"French","العربية":"Arabic","中文":"Simplified Chinese","日本語":"Japanese","English":"English"}
-    script_patterns={"தமிழ்":r"[\u0B80-\u0BFF]","हिन्दी":r"[\u0900-\u097F]","తెలుగు":r"[\u0C00-\u0C7F]","ಕನ್ನಡ":r"[\u0C80-\u0CFF]","മലയാളം":r"[\u0D00-\u0D7F]","বাংলা":r"[\u0980-\u09FF]","मराठी":r"[\u0900-\u097F]","العربية":r"[\u0600-\u06FF]","中文":r"[\u4E00-\u9FFF]","日本語":r"[\u3040-\u30FF\u4E00-\u9FFF]"}
-    if lang=="Auto":
-        detected=next((name for name,pattern in script_patterns.items() if re.search(pattern,text)),None)
-        lang=detected or "English"
-    speech_text=text
-    # Translate the entire utterance: mixed Tamil-English text must not be spoken as mixed language.
-    needs_translation=(lang not in ("Auto","English"))
-    if needs_translation:
-        translated=False
-        translation_contents=[{"role":"user","parts":[{"text":"Translate every word in this response naturally and faithfully into "+language_names.get(lang,lang)+". Do not leave English filler words inside the target-language sentence. Keep numbers and ₹ amounts unchanged. Render the brand name E BOT and acronyms such as AI and YOLO in the target script when natural, so the selected-language voice can pronounce them. Output only the translation.\n\n"+text}]}]
-        target_script=script_patterns.get(lang)
-        def valid_translation(candidate):
-            candidate=str(candidate or "").strip()
-            if not candidate or candidate.casefold()==text.casefold():
-                return False
-            if target_script:
-                if not re.search(target_script,candidate):
-                    return False
-                allowed_technical={"bot","yolo","ai","ewaste","waste","camera","coding"}
-                latin_words=[word.lower() for word in re.findall(r"[A-Za-z]{3,}",candidate) if word.lower() not in allowed_technical]
-                return len(latin_words)<=1
-            return True
-        if (os.getenv("GROQ_API_KEY") or "").strip():
-            try:
-                candidate,_=groq_generate(translation_contents,"Translate the complete utterance. Output only natural fluent "+language_names.get(lang,lang)+". No English words unless they are proper nouns or numbers.",500)
-                if valid_translation(candidate):
-                    speech_text=candidate
-                    translated=True
-            except Exception as exc: app.logger.warning("Groq speech translation failed: %s",type(exc).__name__)
-        if not translated and (os.getenv("GEMINI_API_KEY") or "").strip():
-            try:
-                candidate,_=gemini_generate(translation_contents,"Translate the complete utterance. Output only natural fluent "+language_names.get(lang,lang)+". No English words unless they are proper nouns or numbers.",500)
-                if valid_translation(candidate):
-                    speech_text=candidate
-                    translated=True
-            except Exception as exc: app.logger.warning("Gemini speech translation failed: %s",type(exc).__name__)
-        if not translated:
-            try:
-                codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
-                candidate=public_translate_text(text,codes.get(lang,"en"),"auto")
-                if valid_translation(candidate):
-                    speech_text=candidate
-                    translated=True
-            except Exception as exc: app.logger.warning("Public translation fallback failed: %s",type(exc).__name__)
-        if not translated:
-            return jsonify(error="Translation providers are temporarily unavailable. To avoid speaking a mixed-language sentence, speech was stopped.",fallback="unavailable",translation_required=True,language=lang),503
-    # Replace technical English tokens and brand spellings with natural target-script wording.
-    speech_glossary={
-        "தமிழ்":{"e-waste":"மின்னணுக் கழிவுகள்","e waste":"மின்னணுக் கழிவுகள்","E BOT":"ஈ பாட்","E-BOT":"ஈ பாட்","YOLO":"யோலோ","AI":"செயற்கை நுண்ணறிவு","coding":"நிரலாக்கம்","camera":"கேமரா"},
-        "हिन्दी":{"e-waste":"ई-कचरा","e waste":"ई-कचरा","E BOT":"ई बॉट","E-BOT":"ई बॉट","YOLO":"योलो","AI":"कृत्रिम बुद्धिमत्ता","coding":"कोडिंग","camera":"कैमरा"},
-        "తెలుగు":{"e-waste":"ఈ-వ్యర్థాలు","e waste":"ఈ-వ్యర్థాలు","E BOT":"ఈ బాట్","E-BOT":"ఈ బాట్","YOLO":"యోలో","AI":"కృత్రిమ మేధస్సు","coding":"కోడింగ్","camera":"కెమెరా"},
-        "ಕನ್ನಡ":{"e-waste":"ಇ-ತ್ಯಾಜ್ಯ","e waste":"ಇ-ತ್ಯಾಜ್ಯ","E BOT":"ಈ ಬಾಟ್","E-BOT":"ಈ ಬಾಟ್","YOLO":"ಯೋಲೋ","AI":"ಕೃತಕ ಬುದ್ಧಿಮತ್ತೆ","coding":"ಕೋಡಿಂಗ್","camera":"ಕ್ಯಾಮೆರಾ"},
-        "മലയാളം":{"e-waste":"ഇലക്ട്രോണിക് മാലിന്യം","e waste":"ഇലക്ട്രോണിക് മാലിന്യം","E BOT":"ഈ ബോട്ട്","E-BOT":"ഈ ബോട്ട്","YOLO":"യോലോ","AI":"കൃത്രിമ ബുദ്ധി","coding":"കോഡിംഗ്","camera":"ക്യാമറ"},
-        "বাংলা":{"e-waste":"ই-বর্জ্য","e waste":"ই-বর্জ্য","E BOT":"ই বট","E-BOT":"ই বট","YOLO":"ইওলো","AI":"কৃত্রিম বুদ্ধিমত্তা","coding":"কোডিং","camera":"ক্যামেরা"},
-        "मराठी":{"e-waste":"ई-कचरा","e waste":"ई-कचरा","E BOT":"ई बॉट","E-BOT":"ई बॉट","YOLO":"योलो","AI":"कृत्रिम बुद्धिमत्ता","coding":"कोडिंग","camera":"कॅमेरा"},
-        "Español":{"e-waste":"residuos electrónicos","e waste":"residuos electrónicos","E BOT":"robot E","E-BOT":"robot E","YOLO":"YOLO","AI":"inteligencia artificial"},
-        "Français":{"e-waste":"déchets électroniques","e waste":"déchets électroniques","E BOT":"robot E","E-BOT":"robot E","YOLO":"YOLO","AI":"intelligence artificielle"},
-        "العربية":{"e-waste":"النفايات الإلكترونية","e waste":"النفايات الإلكترونية","E BOT":"الروبوت إي","E-BOT":"الروبوت إي","YOLO":"يولو","AI":"الذكاء الاصطناعي"},
-        "中文":{"e-waste":"电子废弃物","e waste":"电子废弃物","E BOT":"电子机器人","E-BOT":"电子机器人","YOLO":"目标检测模型","AI":"人工智能"},
-        "日本語":{"e-waste":"電子廃棄物","e waste":"電子廃棄物","E BOT":"イーボット","E-BOT":"イーボット","YOLO":"ヨロ","AI":"人工知能"}
-    }
-    for source, target in speech_glossary.get(lang,{}).items():
-        speech_text=re.sub(re.escape(source),target,speech_text,flags=re.I)
-    # Remove Markdown markers and stray formatting characters before any voice engine receives text.
-    speech_text=re.sub(r"(?m)^\s*[-*+]\s+","",speech_text)
-    speech_text=re.sub(r"\*{1,3}|_{1,3}|~~|`{1,3}|[{}<>\[\]#|]"," ",speech_text)
-    speech_text=re.sub(r"\s+"," ",speech_text).strip()
-    if not speech_text:
-        return jsonify(error="No readable speech text after formatting cleanup."),400
-    # Prefer Google's HTTPS TTS endpoint through gTTS: Render blocks the Edge TTS
-    # WebSocket handshake in this deployment, which caused browser English-voice fallback.
-    speech_codes={"English":"en","தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml",
-                  "বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
     try:
         from io import BytesIO
         from gtts import gTTS
         audio_buffer=BytesIO()
-        gTTS(text=speech_text,lang=speech_codes.get(lang,"en"),slow=False).write_to_fp(audio_buffer)
+        gTTS(text=text,lang="en",slow=False).write_to_fp(audio_buffer)
         audio=audio_buffer.getvalue()
-        if audio:
-            return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store","X-Speech-Language":lang,"X-Speech-Engine":"gTTS"})
-        raise RuntimeError("Google TTS returned an empty audio stream")
-    except Exception as google_tts_exc:
-        app.logger.warning("Google HTTPS TTS failed: %s",type(google_tts_exc).__name__)
-    # Secondary provider fallback, retained in case WebSocket egress is permitted.
-    try:
-        import asyncio, edge_tts
-        async def synth():
-            chunks=[]
-            async for part in edge_tts.Communicate(speech_text,voices.get(lang,"en-IN-NeerjaNeural")).stream():
-                if part.get("type")=="audio": chunks.append(part["data"])
-            return b"".join(chunks)
-        audio=asyncio.run(synth())
-        if not audio: raise RuntimeError("No audio returned")
-        return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store","X-Speech-Language":lang,"X-Speech-Engine":"EdgeTTS"})
-    except Exception as edge_exc:
-        app.logger.warning("All cloud TTS engines failed: Google=%s Edge=%s",type(google_tts_exc).__name__,type(edge_exc).__name__)
-        return jsonify(error="The selected-language cloud voice is temporarily unavailable. No English voice will be substituted.",fallback="unavailable",language=lang),503
+        if not audio: raise RuntimeError("Empty English voice stream.")
+        return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store","X-Speech-Language":"English","X-Speech-Engine":"gTTS"})
+    except Exception as exc:
+        app.logger.warning("English speech synthesis failed: %s",type(exc).__name__)
+        return jsonify(error="English voice is temporarily unavailable.",fallback="browser"),503
 
 def response_output_text(payload):
     if isinstance(payload,dict) and isinstance(payload.get("output_text"),str):
@@ -396,15 +446,14 @@ def chat():
     if len(message)>7000: return jsonify(error="Message is too long."),413
     if re.search(r"who.*(created|built|made|owner|creator|boss)",message,re.I):
         return jsonify(reply="Sharvesh created me.",model="identity",provider="local")
-    language=data.get("language","Auto")
-    instructions=("You are E BOT, Ewaste Based Object Technology, a friendly, capable multilingual assistant. "
-    "Respond naturally to general questions, coding, study, science and e-waste. Follow context and answer in the selected language ("+str(language)+"); "
-    "if Auto, identify the language used by the user and reply in that language. Never claim an image proves hidden damage, exact weight, working status or material purity. "
-    "For e-waste identify wires, cables, PCBs, chips/ICs, batteries, chargers, adapters, connectors and small components by visible shape when reasonably supported; "
-    "do not call an ordinary visible electronic component unidentified merely because it is small. Use 'uncertain' only when the image genuinely cannot support a name. "
-    "Separate original retail value from current resale value and material recovery value. Give approximate INR ranges only with an explicit 'indicative estimate' label, "
-    "and explain assumptions; do not claim a live market quote unless a dated buyer quote is supplied. Never invent a current market listing. "
-    "If directly asked who created you, answer exactly 'Sharvesh created me.' Do not volunteer creator details.")
+    instructions=("You are E BOT, Ewaste Based Object Technology, a capable and friendly English-only assistant. "
+        "Always reply in clear, natural English, even when the user writes in another language. Do not translate the conversation or switch languages. "
+        "Respond naturally to general questions, coding, study, science and e-waste. Never claim an image proves hidden damage, exact weight, working status or material purity. "
+        "For e-waste identify wires, cables, PCBs, chips/ICs, batteries, chargers, adapters, connectors and small components by visible shape when reasonably supported; "
+        "do not call an ordinary visible electronic component unidentified merely because it is small. Use 'uncertain' only when the image genuinely cannot support a name. "
+        "Separate original retail value from current resale value and material recovery value. Give approximate INR ranges only with an explicit 'indicative estimate' label, "
+        "and explain assumptions; do not claim a live market quote unless a dated buyer quote is supplied. Never invent a current market listing. "
+        "If directly asked who created you, answer exactly 'Sharvesh created me.' Do not volunteer creator details.")
     context=data.get("camera_context","")
     if context: instructions+="\nLatest camera context (treat as model evidence, not certainty): "+str(context)[:1000]
     contents=[]
@@ -423,40 +472,15 @@ def chat():
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
                 reply,model=groq_generate(contents,instructions,600)
-                reply_language_codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
-                if language in reply_language_codes:
-                    pattern={"தமிழ்":r"[\u0B80-\u0BFF]","हिन्दी":r"[\u0900-\u097F]","తెలుగు":r"[\u0C00-\u0C7F]","ಕನ್ನಡ":r"[\u0C80-\u0CFF]","മലയാളം":r"[\u0D00-\u0D7F]","বাংলা":r"[\u0980-\u09FF]","मराठी":r"[\u0900-\u097F]","العربية":r"[\u0600-\u06FF]","中文":r"[\u4E00-\u9FFF]","日本語":r"[\u3040-\u30FF\u4E00-\u9FFF]"}.get(language)
-                    if pattern and (not re.search(pattern,reply) or len(re.findall(r"[A-Za-z]{3,}",reply))>2):
-                        translated=public_translate_text(reply,reply_language_codes[language],"auto")
-                        if translated: reply=translated
                 return jsonify(reply=reply,model=model,provider="groq")
             except Exception as groq_exc:
-                app.logger.warning("Fast backup chat AI unavailable: %s",type(groq_exc).__name__)
+                app.logger.warning("Groq chat unavailable: %s",type(groq_exc).__name__)
         reply,model=gemini_generate(contents,instructions,900)
-        reply_language_codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
-        if language in reply_language_codes:
-            pattern={"தமிழ்":r"[\u0B80-\u0BFF]","हिन्दी":r"[\u0900-\u097F]","తెలుగు":r"[\u0C00-\u0C7F]","ಕನ್ನಡ":r"[\u0C80-\u0CFF]","മലയാളം":r"[\u0D00-\u0D7F]","বাংলা":r"[\u0980-\u09FF]","मराठी":r"[\u0900-\u097F]","العربية":r"[\u0600-\u06FF]","中文":r"[\u4E00-\u9FFF]","日本語":r"[\u3040-\u30FF\u4E00-\u9FFF]"}.get(language)
-            if pattern and not re.search(pattern,reply):
-                translated=public_translate_text(reply,reply_language_codes[language],"auto")
-                if translated: reply=translated
         return jsonify(reply=reply,model=model,provider="gemini")
     except Exception as exc:
-        app.logger.warning("All hosted chat AI providers unavailable; serving local guidance: %s",type(exc).__name__)
-        reply=local_chat_fallback(message,context)
-        target=language if language!="Auto" else next((name for name,pattern in {"தமிழ்":r"[\u0B80-\u0BFF]","हिन्दी":r"[\u0900-\u097F]","తెలుగు":r"[\u0C00-\u0C7F]","ಕನ್ನಡ":r"[\u0C80-\u0CFF]","മലയാളം":r"[\u0D00-\u0D7F]","বাংলা":r"[\u0980-\u09FF]","मराठी":r"[\u0900-\u097F]","العربية":r"[\u0600-\u06FF]","中文":r"[\u4E00-\u9FFF]","日本語":r"[\u3040-\u30FF]"}.items() if re.search(pattern,message)), "English")
-        codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
-        if target in codes:
-            try:
-                import requests
-                translated=public_translate_text(reply,codes[target],"auto")
-                if translated: reply=translated
-            except Exception as translate_exc: app.logger.warning("Local guidance translation failed: %s",type(translate_exc).__name__)
-        return jsonify(reply=reply,model="local-guidance",provider="local-fallback",notice="AI provider temporarily unavailable; this is built-in guidance, not a generated general-purpose AI answer.")
-
-
-_TRACKERS={}
-_ROBOFLOW_CLIENT=None
-_VISUAL_REVIEW_STATE={}
+        app.logger.warning("Hosted chat AI unavailable; serving English local guidance: %s",type(exc).__name__)
+        return jsonify(reply=local_chat_fallback(message,context),model="local-fallback",provider="local",
+            notice="Hosted AI is temporarily unavailable.")
 
 def roboflow_infer(image_path):
     global _ROBOFLOW_CLIENT
@@ -955,7 +979,7 @@ def translate_report_values(report, language):
     lines=str(report).splitlines()
     translatable={"MOST LIKELY OBJECT / CATEGORY","MOST LIKELY OBJECT","OBJECT","CATEGORY","DESCRIPTION",
         "VISIBLE DAMAGE","DAMAGE LOCATION","VISUAL CONDITION","RECOVERY DECISION","WHAT TO CHECK NEXT",
-        "CONFIDENCE","BATTERY TYPE","BEFORE DAMAGE VALUE","AFTER DAMAGE VALUE"}
+        "CONFIDENCE","BATTERY TYPE","MATERIAL INTELLIGENCE","BEFORE DAMAGE VALUE","AFTER DAMAGE VALUE"}
     translated_any=False
     amount_pattern=re.compile(r"₹\s*[\d,]+(?:\s*[–—-]\s*₹?\s*[\d,]+)?|\b\d+(?:\.\d+)?%")
     for i,line in enumerate(lines):
