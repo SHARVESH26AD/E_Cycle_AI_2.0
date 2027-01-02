@@ -397,8 +397,8 @@ def canonical_ewaste_label(label):
         (r"\b(ic|chip|processor|cpu|transistor|semiconductor|microcontroller)\b","IC / chip / processor"),
         (r"\b(ram|memory|memory card|sd card)\b","RAM / memory"),
         (r"\b(hdd|hard disk|ssd|storage|flash drive|pendrive|usb drive)\b","Storage / drive"),
-        (r"\b(capacitor|capacitors|resistor|resistors|diode|inductor|relay|fuse|led|transistor|component|switch|circuit breaker|voltage regulator|heatsink|heat sink|jumper wire)\b","Electronic component"),
-        (r"\b(keyboard|mouse|monitor|screen|display|laptop|notebook|desktop|computer|smart phone|smartphone|mobile|phone|tablet|router|network switch|printer|scanner|television|tv|camera|speaker|headphone|earphone|headset|remote control|remote|microphone|webcam|mic|bulb|lamp|cfl|fluorescent|light bulb|microwave|refrigerator|fridge|washing machine|air conditioner|fan|motor|iron|kettle|toaster|blender|ups|inverter|transformer|power backup|hair dryer|blow dry machine|water heater|radio|dvd player|gaming device|appliance|electronic waste|e waste)\b","Electronic device / appliance"),
+        (r"\b(capacitor|capacitors|capacitator|resistor|resistors|diode|inductor|relay|fuse|led|transistor|component|switch|circuit breaker|voltage regulator|heatsink|heat sink|jumper wire)\b","Electronic component"),
+        (r"\b(keyboard|mouse|monitor|screen|display|laptop|notebook|desktop|computer|smart phone|smartphone|cellphone|mobile|phone|feature phone|iphone|nokia|samsung|tablet|router|network switch|printer|scanner|television|tv|camera|speaker|headphone|earphone|headset|remote control|remote|microphone|webcam|mic|bulb|lamp|cfl|fluorescent|light bulb|microwave|refrigerator|fridge|washing machine|air conditioner|fan|motor|iron|kettle|toaster|blender|ups|inverter|transformer|power backup|hair dryer|blow dry machine|water heater|radio|dvd player|gaming device|appliance|electronic waste|e waste)\b","Electronic device / appliance"),
     ]
     for pattern,canonical in rules:
         if re.search(pattern,s):
