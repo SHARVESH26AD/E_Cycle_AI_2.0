@@ -829,6 +829,34 @@ def fuse_specialist_and_general(specialist,general):
         merged.append(out)
     return merged
 
+_LIVE_SCAN_STATE={}
+
+def maybe_save_live_scan(predictions):
+    """Record a new live-camera item set once, not every two-second frame."""
+    user_id=session.get("uid")
+    if not user_id: return
+    now=time.monotonic()
+    if not predictions:
+        state=_LIVE_SCAN_STATE.setdefault(str(user_id),{})
+        state["empty_since"]=state.get("empty_since") or now
+        return
+    stable=[]
+    for item in predictions:
+        stable.append((str(item.get("name","")).lower(),str(item.get("track_id") or "")))
+    signature=tuple(sorted(stable))
+    key=str(user_id)
+    state=_LIVE_SCAN_STATE.get(key,{})
+    same=state.get("signature")==signature
+    disappeared_for=now-float(state.get("empty_since") or state.get("last_seen") or 0)
+    new_appearance=not same or (state.get("empty_since") and disappeared_for>=10)
+    if new_appearance:
+        save_scan("live-yolo",predictions,[],"Live camera YOLO scan; one history record per newly detected item set.")
+        _LIVE_SCAN_STATE[key]={"signature":signature,"last_seen":now,"empty_since":None}
+    else:
+        state["last_seen"]=now
+        state["empty_since"]=None
+        _LIVE_SCAN_STATE[key]=state
+
 @app.post("/api/track")
 @login_required
 def track():
@@ -850,6 +878,7 @@ def track():
         ewaste=[p for p in combined if canonical_ewaste_label(p.get("name"))]
         other=[p for p in combined if not canonical_ewaste_label(p.get("name"))]
         ewaste=assign_track_ids(enrich_predictions(ewaste))
+        maybe_save_live_scan(ewaste)
         app.logger.info("Live YOLO frame: %d e-waste and %d general-object detections; ensemble=%s",len(ewaste),len(other),ensemble_used)
         return jsonify(provider="roboflow-ewaste-plus-general-yolo",predictions=ewaste,general_predictions=other,tracking=True,
                        specialist_models=["e-waste-dataset-r0ojc/43","balanced-e-waste-dataset/3","pcb-collect/1","e-waste-detection-model/5"],
