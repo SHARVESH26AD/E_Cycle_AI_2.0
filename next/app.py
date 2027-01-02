@@ -803,14 +803,17 @@ def translate_report_values(report, language):
         if m and m.group(2).strip() in translatable and m.group(3).strip():
             positions.append((i,m.group(1),m.group(2).strip()))
             values.append(m.group(3).strip())
-    if not values:
+    if not values and not str(report).upper().startswith("NO E-WASTE DETECTED"):
         return report
     try:
         import requests
+        source_text="\n".join(values) if values else str(report)
         response=requests.get("https://translate.googleapis.com/translate_a/single",
-            params={"client":"gtx","sl":"auto","tl":code,"dt":"t","q":"\n".join(values)},timeout=(3,6))
+            params={"client":"gtx","sl":"auto","tl":code,"dt":"t","q":source_text},timeout=(3,6))
         response.raise_for_status()
         translated="".join(part[0] for part in response.json()[0] if part and part[0])
+        if not values:
+            return translated.strip() or report
         translated_values=translated.split("\n")
         if len(translated_values)!=len(values):
             return report
@@ -853,11 +856,13 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
                 answer,model=groq_generate(contents,"You are E BOT's fast e-waste visual inspection specialist. Return concise labelled key-value fields.",650)
-                return sanitize_ewaste_review(answer)
+                clean=sanitize_ewaste_review(answer)
+                return translate_report_values(clean,language) if clean.upper().startswith("NO E-WASTE DETECTED") else clean
             except Exception as groq_exc:
                 app.logger.warning("Fast backup visual AI unavailable: %s",type(groq_exc).__name__)
         answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Return concise labelled key-value fields.",650)
-        return sanitize_ewaste_review(answer)
+        clean=sanitize_ewaste_review(answer)
+        return translate_report_values(clean,language) if clean.upper().startswith("NO E-WASTE DETECTED") else clean
     except Exception as exc:
         app.logger.warning("Visual AI providers unavailable; using YOLO category fallback: %s",type(exc).__name__)
         return translate_report_values(fallback_component_report(predictions,damage_evidence),language)
@@ -886,7 +891,7 @@ def live_review():
             cached["predictions"]=ewaste_predictions
             cached["throttled"]=True
             return jsonify(cached)
-        quick=translate_report_values(fallback_component_report(ewaste_predictions,[]),language) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+        quick=translate_report_values(fallback_component_report(ewaste_predictions,[]),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language)
         return jsonify(review=quick,damage_evidence=[],predictions=ewaste_predictions,throttled=True,
             review_type="Fast e-waste YOLO estimate; detailed vision/damage refresh is rate-limited")
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f:
