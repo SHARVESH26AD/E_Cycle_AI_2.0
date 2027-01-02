@@ -425,7 +425,7 @@ def chat():
                 reply,model=groq_generate(contents,instructions,600)
                 reply_language_codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
                 if language in reply_language_codes:
-                    pattern={"தமிழ்":r"[\\u0B80-\\u0BFF]","हिन्दी":r"[\\u0900-\\u097F]","తెలుగు":r"[\\u0C00-\\u0C7F]","ಕನ್ನಡ":r"[\\u0C80-\\u0CFF]","മലയാളം":r"[\\u0D00-\\u0D7F]","বাংলা":r"[\\u0980-\\u09FF]","मराठी":r"[\\u0900-\\u097F]","العربية":r"[\\u0600-\\u06FF]","中文":r"[\\u4E00-\\u9FFF]","日本語":r"[\\u3040-\\u30FF\\u4E00-\\u9FFF]"}.get(language)
+                    pattern={"தமிழ்":r"[\u0B80-\u0BFF]","हिन्दी":r"[\u0900-\u097F]","తెలుగు":r"[\u0C00-\u0C7F]","ಕನ್ನಡ":r"[\u0C80-\u0CFF]","മലയാളം":r"[\u0D00-\u0D7F]","বাংলা":r"[\u0980-\u09FF]","मराठी":r"[\u0900-\u097F]","العربية":r"[\u0600-\u06FF]","中文":r"[\u4E00-\u9FFF]","日本語":r"[\u3040-\u30FF\u4E00-\u9FFF]"}.get(language)
                     if pattern and not re.search(pattern,reply):
                         translated=public_translate_text(reply,reply_language_codes[language],"auto")
                         if translated: reply=translated
@@ -435,7 +435,7 @@ def chat():
         reply,model=gemini_generate(contents,instructions,900)
         reply_language_codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
         if language in reply_language_codes:
-            pattern={"தமிழ்":r"[\\u0B80-\\u0BFF]","हिन्दी":r"[\\u0900-\\u097F]","తెలుగు":r"[\\u0C00-\\u0C7F]","ಕನ್ನಡ":r"[\\u0C80-\\u0CFF]","മലയാളം":r"[\\u0D00-\\u0D7F]","বাংলা":r"[\\u0980-\\u09FF]","मराठी":r"[\\u0900-\\u097F]","العربية":r"[\\u0600-\\u06FF]","中文":r"[\\u4E00-\\u9FFF]","日本語":r"[\\u3040-\\u30FF\\u4E00-\\u9FFF]"}.get(language)
+            pattern={"தமிழ்":r"[\u0B80-\u0BFF]","हिन्दी":r"[\u0900-\u097F]","తెలుగు":r"[\u0C00-\u0C7F]","ಕನ್ನಡ":r"[\u0C80-\u0CFF]","മലയാളം":r"[\u0D00-\u0D7F]","বাংলা":r"[\u0980-\u09FF]","मराठी":r"[\u0900-\u097F]","العربية":r"[\u0600-\u06FF]","中文":r"[\u4E00-\u9FFF]","日本語":r"[\u3040-\u30FF\u4E00-\u9FFF]"}.get(language)
             if pattern and not re.search(pattern,reply):
                 translated=public_translate_text(reply,reply_language_codes[language],"auto")
                 if translated: reply=translated
@@ -1068,7 +1068,7 @@ def live_review():
             old_evidence=state["response"].get("damage_evidence",[])
             evidence_by_track={str(p.get("track_id")):e for p,e in zip(old_predictions,old_evidence)}
             cached["predictions"]=ewaste_predictions
-            cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached evidence; refresh due shortly","summary":"No visible defect was confirmed in the latest stored image; this is not proof of an undamaged item.","location":"No damaged region was localised in the latest stored image."}) for p in ewaste_predictions]
+            cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached evidence; refresh due shortly","summary":"No visible crack, burn, swelling or corrosion was confirmed in the latest stored image; this is not proof of an undamaged item.","location":"No damaged region was localised in the latest stored image; inspect edges and connectors closely."}) for p in ewaste_predictions]
             cached["throttled"]=True
             return jsonify(cached)
         quick=translate_report_values(fallback_component_report(ewaste_predictions,[]),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language)
