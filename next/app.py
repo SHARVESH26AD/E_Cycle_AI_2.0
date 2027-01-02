@@ -234,7 +234,7 @@ def gemini_generate(contents, system_instruction, max_output_tokens=1100):
             break
     raise RuntimeError("AI is temporarily busy. Automatic retries and backup models were tried; please retry shortly. ("+last_error+")")
 
-def groq_generate(contents, system_instruction, max_output_tokens=1200):
+def groq_generate(contents, system_instruction, max_output_tokens=700):
     """Optional independent text+vision provider. Requires GROQ_API_KEY."""
     key=(os.getenv("GROQ_API_KEY") or "").strip()
     if not key: raise RuntimeError("GROQ_API_KEY is not configured.")
@@ -254,17 +254,35 @@ def groq_generate(contents, system_instruction, max_output_tokens=1200):
     has_image=any(bool(part.get("inline_data") or part.get("inlineData")) for item in contents for part in item.get("parts",[]))
     configured_model=os.getenv("GROQ_VISION_MODEL" if has_image else "GROQ_MODEL","qwen/qwen3.8-27b").strip()
     models=list(dict.fromkeys([configured_model,"qwen/qwen3.8-27b"]))
-    response=None; model=configured_model
+    response=None; model=configured_model; succeeded=False
     for candidate in models:
         model=candidate
-        response=requests.post("https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
-            json={"model":model,"messages":messages,"temperature":0.25,"max_completion_tokens":max_output_tokens,"reasoning_effort":"none"},
-            timeout=(12,55))
-        if response.status_code<400: break
-        app.logger.warning("Groq completion rejected: model=%s status=%s body=%s",model,response.status_code,response.text[:500])
-        if response.status_code not in (400,404,422) or candidate==models[-1]:
+        for attempt in range(2 if has_image else 1):
+            response=requests.post("https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+                json={"model":model,"messages":messages,"temperature":0.25,
+                      "max_completion_tokens":max_output_tokens,"reasoning_effort":"none"},
+                timeout=(12,55))
+            if response.status_code<400:
+                succeeded=True
+                break
+            body=response.text[:500]
+            app.logger.warning("Groq completion rejected: model=%s status=%s body=%s",model,response.status_code,body)
+            if response.status_code==429 and has_image and attempt==0:
+                wait=0.0
+                try: wait=float(response.headers.get("Retry-After","0"))
+                except (TypeError,ValueError): wait=0.0
+                if wait<=0:
+                    match=re.search(r"try again in ([0-9.]+)s",response.text,re.I)
+                    wait=float(match.group(1)) if match else 2.5
+                time.sleep(min(4.5,max(1.0,wait+0.2)))
+                continue
+            if response.status_code in (400,404,422,429) and candidate!=models[-1]:
+                break
             raise RuntimeError("Backup AI request failed (HTTP %s)." % response.status_code)
+        if succeeded: break
+    if not succeeded:
+        raise RuntimeError("No configured Groq model accepted the request.")
     payload=response.json()
     answer=((payload.get("choices") or [{}])[0].get("message") or {}).get("content","")
     if not isinstance(answer,str) or not answer.strip(): raise RuntimeError("Backup AI returned an empty response.")
@@ -311,11 +329,11 @@ def chat():
     "and explain assumptions; do not claim a live market quote unless a dated buyer quote is supplied. Never invent a current market listing. "
     "If directly asked who created you, answer exactly 'Sharvesh created me.' Do not volunteer creator details.")
     context=data.get("camera_context","")
-    if context: instructions+="\nLatest camera context (treat as model evidence, not certainty): "+str(context)[:2500]
+    if context: instructions+="\nLatest camera context (treat as model evidence, not certainty): "+str(context)[:1000]
     contents=[]
-    for item in data.get("history",[])[:14]:
+    for item in data.get("history",[])[-6:]:
         if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
-            contents.append({"role":"user" if item["role"]=="user" else "model","parts":[{"text":item["content"][:2500]}]})
+            contents.append({"role":"user" if item["role"]=="user" else "model","parts":[{"text":item["content"][:1200]}]})
     parts=[{"text":message}]
     image_data=data.get("image_data")
     if isinstance(image_data,str) and image_data.startswith("data:image/") and "," in image_data:
@@ -327,7 +345,7 @@ def chat():
     try:
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
-                reply,model=groq_generate(contents,instructions,900)
+                reply,model=groq_generate(contents,instructions,600)
                 return jsonify(reply=reply,model=model,provider="groq")
             except Exception as groq_exc:
                 app.logger.warning("Fast backup chat AI unavailable: %s",type(groq_exc).__name__)
@@ -773,7 +791,7 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, "
     "capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
     "Do not force these into generic 'unidentified object' if a common component name is visually supported. "
-    "Detector predictions (clues, not truth): "+json.dumps(predictions)[:1800]+". "
+    "Detector predictions (clues, not truth): "+json.dumps(predictions[:10])[:900]+". "
     "Analyse each visible object separately. The YOLO predictions are clues, not truth; inspect the pixels independently and correct likely mislabels when visual evidence supports it. "
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
     "Do not call a common visible component unidentified just because it is small. If YOLO found nothing, inspect the image independently; only report it if electronic waste is visually supported. "
@@ -785,16 +803,16 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
     "Never omit the two rupee estimates because exact model, weight, brand or material grade is unknown. Use a wider low-confidence category-average range instead. For tiny components use small-part category estimates. Never provide prices for non-electronic objects or people. "
     "Do not invent exact weight, purity, working status, hidden damage, exact brand/model or live buyer quotes. All values are probability-based indicative estimates, not live verified prices. State assumptions and that physical testing, actual weight, grade and current local Chennai/Tamil Nadu recycler rates may change them. If several objects are visible, do not combine their values into one total unless you also show each object's separate estimate.\n")
     if damage_evidence:
-        prompt+="\nPer-object YOLO evidence from cropped components (experimental; do not overstate): "+json.dumps(damage_evidence)[:6500]+". Include actual defect findings and component-relative regions in VISIBLE DAMAGE and DAMAGE LOCATION. If battery_type is present, report it separately as BATTERY TYPE; it is a category label, not a defect. If a model found no target defect, say no target defect was detected, not that the item is definitely undamaged.\n"
+        prompt+="\nComponent YOLO evidence (experimental): "+json.dumps(damage_evidence)[:2800]+". Report battery_type separately as BATTERY TYPE, not as damage. Include only actual defect labels and their region in VISIBLE DAMAGE / DAMAGE LOCATION. A no-detection result does not prove undamaged.\n"
     contents=[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/jpeg","data":encoded}}]}]
     try:
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
-                answer,model=groq_generate(contents,"You are E BOT's fast e-waste visual inspection specialist. Return concise labelled key-value fields.",1400)
+                answer,model=groq_generate(contents,"You are E BOT's fast e-waste visual inspection specialist. Return concise labelled key-value fields.",650)
                 return sanitize_ewaste_review(answer)
             except Exception as groq_exc:
                 app.logger.warning("Fast backup visual AI unavailable: %s",type(groq_exc).__name__)
-        answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Return concise labelled key-value fields.",1400)
+        answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Return concise labelled key-value fields.",650)
         return sanitize_ewaste_review(answer)
     except Exception as exc:
         app.logger.warning("Visual AI providers unavailable; using YOLO category fallback: %s",type(exc).__name__)
