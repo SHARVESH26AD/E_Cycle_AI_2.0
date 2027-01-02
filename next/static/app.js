@@ -116,7 +116,7 @@ async function requestLiveReview(blob,d,signature){
   const r=await fetch('/api/live-review',{method:'POST',body:fd});const raw=await r.text();let result={};try{result=raw?JSON.parse(raw):{}}catch(parseError){result={error:'The visual review server returned an unreadable response.'}};
   if(!r.ok)throw new Error(result.error||'AI visual review unavailable');
   d.component_insights=result.review;d.damage_evidence=result.damage_evidence||[];if(Array.isArray(result.predictions))d.predictions=result.predictions;lastDetection=d;renderResult(d);
-  $('liveStatus').textContent='E-waste YOLO checks run about every 2 seconds; visual AI and component damage checks refresh when detected types change or every 30 seconds. Object identity and ₹ values remain confidence-qualified estimates.';
+  $('liveStatus').textContent='E-waste YOLO checks run about every 2 seconds; component damage YOLO refreshes about every 30 seconds; hosted visual AI refreshes about every 2 minutes or after a new type appears.';
  }catch(e){
   d.component_insights=localYoloValueFallback(d.predictions)+'\n\nVisual AI review unavailable: '+e.message;
   lastDetection=d;renderResult(d);
