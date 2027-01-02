@@ -140,7 +140,10 @@ def speak_audio():
             if not candidate or candidate.casefold()==text.casefold():
                 return False
             if target_script:
-                return bool(re.search(target_script,candidate))
+                if not re.search(target_script,candidate):
+                    return False
+                latin_words=re.findall(r"[A-Za-z]{3,}",candidate)
+                return len(latin_words)<=1
             return True
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
@@ -875,13 +878,14 @@ def translate_report_values(report, language):
         elif str(report).upper().startswith("NO E-WASTE DETECTED:"):
             source_text=str(report).split(":",1)[1].strip()
         else:
-            return report
+            source_text=str(report).strip()
         response=requests.get("https://translate.googleapis.com/translate_a/single",
             params={"client":"gtx","sl":"auto","tl":code,"dt":"t","q":source_text},timeout=(4,9))
         response.raise_for_status()
         translated="".join(part[0] for part in response.json()[0] if part and part[0])
         if not values:
-            return ("NO E-WASTE DETECTED: "+translated.strip()) if translated.strip() else report
+            if not translated.strip(): return report
+            return ("NO E-WASTE DETECTED: "+translated.strip()) if str(report).upper().startswith("NO E-WASTE DETECTED:") else translated.strip()
         translated_values=translated.split("\n")
         if len(translated_values)!=len(values):
             app.logger.warning("Inspection translation line count mismatch; keeping source report.")
