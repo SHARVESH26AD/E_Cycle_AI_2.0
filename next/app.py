@@ -913,6 +913,13 @@ def attach_damage_metadata(predictions,evidence):
         item["recommended_action"]=("Isolate safely; do not power on. Arrange specialist hazardous-waste assessment." if "battery" in str(item.get("name","")).lower()
             else "Keep dry; do not dismantle. Route to an authorised e-waste recycler for material recovery.")
         item["damage_severity"]="severe visible damage" if severe else ("defect detected" if ev.get("findings") else "no target defect confirmed")
+        factor=condition_factor(ev)
+        base_range=item.get("estimated_recovery_value_inr_range",[5,100])
+        if isinstance(base_range,(list,tuple)) and len(base_range)>=2:
+            low=max(0,int(round(float(base_range[0])*factor/10)*10))
+            high=max(low,int(round(float(base_range[1])*factor/10)*10))
+            item["estimated_recovery_value_inr_range_before_damage"]=list(base_range[:2])
+            item["estimated_recovery_value_inr_range"]=[low,high]
     return predictions
 
 def condition_factor(evidence):
@@ -921,8 +928,10 @@ def condition_factor(evidence):
     if re.search(r"completely destroyed|fully destroyed|burnt through|melted through|shattered beyond repair",text): return 0.08
     if re.search(r"burn|swollen|open circuit|broken|crack|cracked|corrosion|corroded|missing|short spur|mouse bite",text): return 0.35
     if evidence.get("findings"): return 0.55
-    if "models ran" in str(evidence.get("model_status","")).lower(): return 0.82
-    return 0.62
+    status=str(evidence.get("model_status","")).lower()
+    if "models ran" in status: return 0.88
+    if any(word in status for word in ("not configured","unavailable","crop unavailable")): return 0.72
+    return 0.75
 
 def adjust_rupee_range(value,factor):
     nums=[int(x.replace(",","")) for x in re.findall(r"\d[\d,]*",str(value))]
