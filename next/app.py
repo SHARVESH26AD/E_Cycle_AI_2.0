@@ -499,6 +499,7 @@ def chat():
             notice="Hosted AI is temporarily unavailable.")
 
 _ROBOFLOW_CLIENT=None
+_TRACKERS={}
 
 
 def roboflow_infer(image_path):
