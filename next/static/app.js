@@ -334,7 +334,7 @@ async function trackFrame(){
 const savedSpeak=localStorage.getItem('ecycle-speak')!=='false';speakReplies=savedSpeak;if($('speakToggle')){$('speakToggle').textContent=speakReplies?'Ⅱ':'▶';$('speakToggle').classList.toggle('active',speakReplies)}
 if($('inspectionLanguage'))$('inspectionLanguage').value=localStorage.getItem('ecycle-inspection-language')||'English';
 if($('settingsSpeak'))$('settingsSpeak').checked=savedSpeak;
-$('saveSettings').addEventListener('click',()=>{localStorage.setItem('ecycle-speak',String($('settingsSpeak').checked));speakReplies=$('settingsSpeak').checked;$('settingsSaved').textContent='Voice preference saved on this device.'});
+$('saveSettings').addEventListener('click',()=>{localStorage.setItem('ecycle-speak',String($('settingsSpeak').checked));speakReplies=$('settingsSpeak').checked;localStorage.setItem('ecycle-map-radius',$('locatorRadius')?.value||'15000');localStorage.setItem('ecycle-high-contrast',String($('highContrast')?.checked||false));localStorage.setItem('ecycle-reduce-motion',String($('reduceMotion')?.checked||false));localStorage.setItem('ecycle-announce-detections',String($('announceDetections')?.checked!==false));document.body.classList.toggle('high-contrast',$('highContrast')?.checked||false);document.body.classList.toggle('reduce-motion',$('reduceMotion')?.checked||false);$('settingsSaved').textContent='Preferences saved on this device.'});
 $('clearChat').addEventListener('click',()=>{history.length=0;localStorage.removeItem('ecycle-chat-history');$('messages').innerHTML='';const w=document.createElement('div');w.className='welcome';const mark=document.createElement('div');mark.className='welcome-mark';mark.textContent='✦';const title=document.createElement('h2');title.textContent='What would you like to explore?';const desc=document.createElement('p');desc.textContent="I'm here for your questions, ideas, and e-waste analysis.";const picks=document.createElement('div');picks.className='suggestions';['How does e-waste recycling work?','Explain the components in a laptop.','What material can be recovered from this item?'].forEach(label=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{$('message').value=label;$('message').focus()};picks.append(b)});w.append(mark,title,desc,picks);$('messages').append(w);setRobot('A fresh conversation. What shall we explore?')});
 $('refreshHistory').addEventListener('click',loadScanHistory);
 $('inspectionLanguage')?.addEventListener('change',async e=>{
@@ -370,7 +370,7 @@ function initRecyclingMap(lat,lon){
   L.control.layers({'Standard':standard,'Satellite':satellite,'Terrain':terrain,'Dark':dark},{},{collapsed:false}).addTo(recyclingMap);
  }else{recyclingMap.setView([lat,lon],12)}
  if(locatorMarkers)locatorMarkers.clearLayers();else locatorMarkers=L.layerGroup().addTo(recyclingMap);
- L.circleMarker([lat,lon],{radius:9,color:'#71e7df',fillColor:'#71e7df',fillOpacity:.95,weight:2}).bindPopup('Your current location').addTo(locatorMarkers);
+ L.circleMarker([lat,lon],{radius:9,color:'#71e7df',fillColor:'#71e7df',fillOpacity:.95,weight:2}).bindPopup('Your current location · yellow marker').addTo(locatorMarkers);
  setTimeout(()=>recyclingMap.invalidateSize(),180);
 }
 function overpassQuery(lat,lon,radius,materials){
@@ -382,7 +382,7 @@ function overpassQuery(lat,lon,radius,materials){
  return '[out:json][timeout:25];(nwr["amenity"="recycling"](around:'+radius+','+lat+','+lon+');nwr["amenity"="waste_disposal"](around:'+radius+','+lat+','+lon+');nwr["industrial"~"recycling|scrap_yard|waste"](around:'+radius+','+lat+','+lon+');nwr["shop"~"scrap|electronics"](around:'+radius+','+lat+','+lon+');nwr["recycling:electrical"="yes"](around:'+radius+','+lat+','+lon+');nwr["recycling:small_appliances"="yes"](around:'+radius+','+lat+','+lon+');'+extra.join('')+');out center tags;';
 }
 async function fetchNearbyPlaces(lat,lon,materials){
- const query=overpassQuery(lat,lon,15000,materials);let lastError=null;
+ const radius=Number(localStorage.getItem('ecycle-map-radius')||15000);const query=overpassQuery(lat,lon,radius,materials);let lastError=null;
  for(const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
   try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(query)});if(!response.ok)throw new Error('Map data source returned HTTP '+response.status);const json=await response.json();return json.elements||[]}catch(e){lastError=e}
  }
@@ -407,7 +407,7 @@ function showLocatorPlaces(elements,materials){
  locatorData=points;
  if(locatorMarkers&&window.L){
   locatorMarkers.clearLayers();
-  if(locatorPosition)L.marker([locatorPosition.lat,locatorPosition.lon],{icon:L.divIcon({className:'',html:'<div class=\"locator-user-icon\"></div>',iconSize:[22,22],iconAnchor:[11,11] }),zIndexOffset:1000}).bindPopup('<b>Your location</b><br>Blue-green marker').addTo(locatorMarkers);
+  if(locatorPosition)L.marker([locatorPosition.lat,locatorPosition.lon],{icon:L.divIcon({className:'',html:'<div class=\"locator-user-icon\"></div>',iconSize:[22,22],iconAnchor:[11,11] }),zIndexOffset:1000}).bindPopup('<b>Your location</b><br>Yellow marker').addTo(locatorMarkers);
   points.forEach(p=>L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',html:'<div class=\"locator-facility-icon\"></div>',iconSize:[25,25],iconAnchor:[12,22]})}).bindPopup('<b>'+escapeHtml(p.name)+'</b><br>'+escapeHtml(p.type)).addTo(locatorMarkers));
  }
  $('locatorResultCount').textContent=points.length+' mapped places · 15 km search radius';
@@ -500,4 +500,11 @@ fetch('/health').then(r=>r.json()).then(d=>{
  }
  draw();
  $('clearChat')?.addEventListener('click',()=>{window.currentConversationId=null;draw()});
+})();
+
+(()=>{const radius=$('locatorRadius'),contrast=$('highContrast'),motion=$('reduceMotion'),announce=$('announceDetections');
+ if(radius)radius.value=localStorage.getItem('ecycle-map-radius')||'15000';
+ if(contrast){contrast.checked=localStorage.getItem('ecycle-high-contrast')==='true';document.body.classList.toggle('high-contrast',contrast.checked)}
+ if(motion){motion.checked=localStorage.getItem('ecycle-reduce-motion')==='true';document.body.classList.toggle('reduce-motion',motion.checked)}
+ if(announce)announce.checked=localStorage.getItem('ecycle-announce-detections')!=='false';
 })();
