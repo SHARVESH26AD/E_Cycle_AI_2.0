@@ -373,3 +373,10 @@ body{background:#071321;color:#edf6ff}
  .robot-nose{top:68px;left:63px}
  .robot-mouth{top:78px;left:49px}
 }
+
+/* Final cool-tone pass: remove the remaining pink accents from the robot/chat UI */
+.assistant-avatar{background:linear-gradient(140deg,#1d6c83,#294c80)!important;color:#cafffa!important;border:1px solid #59cbd5}
+.send-btn{background:linear-gradient(140deg,#246f8c,#376db4)!important;color:#f0ffff!important;border:1px solid #63b8cb!important}
+.voice-btn.listening{background:#163e53!important;border-color:#70dedb!important;color:#eaffff!important;box-shadow:0 0 0 3px #60dcd733!important}
+.robot-mouth i{display:none!important}
+.robot-companion .robot-eye i{background:#9afff2!important;box-shadow:0 0 14px #70fff3!important}
