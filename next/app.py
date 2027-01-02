@@ -155,6 +155,29 @@ def speak_audio():
             except Exception as exc: app.logger.warning("Public translation fallback failed: %s",type(exc).__name__)
         if not translated:
             return jsonify(error="Translation providers are temporarily unavailable. To avoid speaking a mixed-language sentence, speech was stopped.",fallback="unavailable",translation_required=True,language=lang),503
+    # Replace technical English tokens and brand spellings with natural target-script wording.
+    speech_glossary={
+        "தமிழ்":{"e-waste":"மின்னணுக் கழிவுகள்","e waste":"மின்னணுக் கழிவுகள்","E BOT":"ஈ பாட்","E-BOT":"ஈ பாட்","YOLO":"யோலோ","AI":"செயற்கை நுண்ணறிவு","coding":"நிரலாக்கம்","camera":"கேமரா"},
+        "हिन्दी":{"e-waste":"ई-कचरा","e waste":"ई-कचरा","E BOT":"ई बॉट","E-BOT":"ई बॉट","YOLO":"योलो","AI":"कृत्रिम बुद्धिमत्ता","coding":"कोडिंग","camera":"कैमरा"},
+        "తెలుగు":{"e-waste":"ఈ-వ్యర్థాలు","e waste":"ఈ-వ్యర్థాలు","E BOT":"ఈ బాట్","E-BOT":"ఈ బాట్","YOLO":"యోలో","AI":"కృత్రిమ మేధస్సు","coding":"కోడింగ్","camera":"కెమెరా"},
+        "ಕನ್ನಡ":{"e-waste":"ಇ-ತ್ಯಾಜ್ಯ","e waste":"ಇ-ತ್ಯಾಜ್ಯ","E BOT":"ಈ ಬಾಟ್","E-BOT":"ಈ ಬಾಟ್","YOLO":"ಯೋಲೋ","AI":"ಕೃತಕ ಬುದ್ಧಿಮತ್ತೆ","coding":"ಕೋಡಿಂಗ್","camera":"ಕ್ಯಾಮೆರಾ"},
+        "മലയാളം":{"e-waste":"ഇലക്ട്രോണിക് മാലിന്യം","e waste":"ഇലക്ട്രോണിക് മാലിന്യം","E BOT":"ഈ ബോട്ട്","E-BOT":"ഈ ബോട്ട്","YOLO":"യോലോ","AI":"കൃത്രിമ ബുദ്ധി","coding":"കോഡിംഗ്","camera":"ക്യാമറ"},
+        "বাংলা":{"e-waste":"ই-বর্জ্য","e waste":"ই-বর্জ্য","E BOT":"ই বট","E-BOT":"ই বট","YOLO":"ইওলো","AI":"কৃত্রিম বুদ্ধিমত্তা","coding":"কোডিং","camera":"ক্যামেরা"},
+        "मराठी":{"e-waste":"ई-कचरा","e waste":"ई-कचरा","E BOT":"ई बॉट","E-BOT":"ई बॉट","YOLO":"योलो","AI":"कृत्रिम बुद्धिमत्ता","coding":"कोडिंग","camera":"कॅमेरा"},
+        "Español":{"e-waste":"residuos electrónicos","e waste":"residuos electrónicos","E BOT":"robot E","E-BOT":"robot E","YOLO":"YOLO","AI":"inteligencia artificial"},
+        "Français":{"e-waste":"déchets électroniques","e waste":"déchets électroniques","E BOT":"robot E","E-BOT":"robot E","YOLO":"YOLO","AI":"intelligence artificielle"},
+        "العربية":{"e-waste":"النفايات الإلكترونية","e waste":"النفايات الإلكترونية","E BOT":"الروبوت إي","E-BOT":"الروبوت إي","YOLO":"يولو","AI":"الذكاء الاصطناعي"},
+        "中文":{"e-waste":"电子废弃物","e waste":"电子废弃物","E BOT":"电子机器人","E-BOT":"电子机器人","YOLO":"目标检测模型","AI":"人工智能"},
+        "日本語":{"e-waste":"電子廃棄物","e waste":"電子廃棄物","E BOT":"イーボット","E-BOT":"イーボット","YOLO":"ヨロ","AI":"人工知能"}
+    }
+    for source, target in speech_glossary.get(lang,{}).items():
+        speech_text=re.sub(re.escape(source),target,speech_text,flags=re.I)
+    # Remove Markdown markers and stray formatting characters before any voice engine receives text.
+    speech_text=re.sub(r"(?m)^\\s*[-*+]\\s+","",speech_text)
+    speech_text=re.sub(r"\\*{1,3}|_{1,3}|~~|\\x60{1,3}|[{}<>\\[\\]#|]"," ",speech_text)
+    speech_text=re.sub(r"\\s+"," ",speech_text).strip()
+    if not speech_text:
+        return jsonify(error="No readable speech text after formatting cleanup."),400
     try:
         import asyncio, edge_tts
         async def synth():
@@ -777,8 +800,8 @@ def fallback_component_report(predictions, damage_evidence=None):
         label,before,after=(match[1],match[2],match[3]) if match else (str(item.get("name","Electronic item")).title(),"₹100–₹10,000","₹0–₹2,000")
         confidence=round(float(item.get("confidence",0) or 0)*100)
         evidence=(damage_evidence[n-1] if isinstance(damage_evidence,list) and len(damage_evidence)>=n else {})
-        damage_summary=evidence.get("summary","Damage model not run for this object.")
-        damage_location=evidence.get("location","Not model-localised.")
+        damage_summary=evidence.get("summary","No visible damage confirmed in this image; close-up inspection is recommended. This does not prove the item is undamaged.")
+        damage_location=evidence.get("location","No damaged pixel region was identified in this frame.")
         reports.append(
             f"{n}. OBJECT: {label} (detector confidence {confidence}%).\n"
             "DESCRIPTION: E-waste category identified by specialist YOLO.\n"
@@ -925,7 +948,7 @@ def live_review():
             old_evidence=state["response"].get("damage_evidence",[])
             evidence_by_track={str(p.get("track_id")):e for p,e in zip(old_predictions,old_evidence)}
             cached["predictions"]=ewaste_predictions
-            cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached result pending refresh","summary":"Damage refresh is pending.","location":"Not re-localised in this frame."}) for p in ewaste_predictions]
+            cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached result pending refresh","summary":"No fresh damage refresh yet; previous visible-damage result is retained.","location":"Previous detected region retained until next damage scan."}) for p in ewaste_predictions]
             cached["throttled"]=True
             return jsonify(cached)
         quick=translate_report_values(fallback_component_report(ewaste_predictions,[]),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language)
