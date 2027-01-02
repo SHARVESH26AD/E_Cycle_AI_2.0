@@ -90,19 +90,21 @@ let currentAudio=null;
 function cleanSpeechText(value){return String(value||'').replace(/!\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' ').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/^\s*[-*+]\s+/gm,'').replace(/^\s*[-*_]{3,}\s*$/gm,' ').replace(/^\s*>\s?/gm,'').replace(/\*\*|_{1,3}|~~/g,'').replace(/[>#|{}\[\]<>\\^~]/g,' ').replace(/&(?:nbsp|amp|lt|gt|quot);/gi,' ').replace(/\s+/g,' ').trim()}
 function browserSpeak(text){
  if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined')return false;
- const u=new SpeechSynthesisUtterance(text);u.lang='en-IN';u.rate=1.0;
- const voices=window.speechSynthesis.getVoices(),v=voices.find(x=>x.lang.toLowerCase()==='en-in')||voices.find(x=>x.lang.toLowerCase().startsWith('en'));
+ const u=new SpeechSynthesisUtterance(text);u.lang=speechLocale(selectedSpeechLanguage());u.rate=1.0;
+ const voices=window.speechSynthesis.getVoices(),wanted=u.lang.toLowerCase(),base=wanted.split('-')[0],v=voices.find(x=>x.lang.toLowerCase()===wanted)||voices.find(x=>x.lang.toLowerCase().startsWith(base));
  if(v)u.voice=v;u.onstart=()=>setRobot(text,true);u.onend=()=>setRobot('E BOT · English voice reply complete');
  window.speechSynthesis.resume();window.speechSynthesis.speak(u);return true;
 }
+function selectedSpeechLanguage(){return $('inspectionLanguage')?.value||localStorage.getItem('ecycle-inspection-language')||'English'}
+function speechLocale(language){return ({'English':'en-IN','தமிழ்':'ta-IN','हिन्दी':'hi-IN','తెలుగు':'te-IN','ಕನ್ನಡ':'kn-IN','മലയാളം':'ml-IN','বাংলা':'bn-IN','मराठी':'mr-IN','Español':'es-ES','Français':'fr-FR','العربية':'ar-SA','中文':'zh-CN','日本語':'ja-JP'})[language]||'en-IN'}
 async function speak(text){
  if(!speakReplies||!text)return;text=cleanSpeechText(text);if(!text)return;
  window.speechSynthesis?.cancel();if(currentAudio){currentAudio.pause();currentAudio=null}
  try{
-  const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
-  if(r.ok){const blob=await r.blob();if(blob.size){const url=URL.createObjectURL(blob);currentAudio=new Audio(url);currentAudio.onplay=()=>setRobot('Speaking in English',true);currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};try{await currentAudio.play();return}catch(e){URL.revokeObjectURL(url);currentAudio=null}}}
+  const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:selectedSpeechLanguage()})});
+  if(r.ok){const blob=await r.blob();if(blob.size){const url=URL.createObjectURL(blob);currentAudio=new Audio(url);currentAudio.onplay=()=>setRobot('Speaking your selected language',true);currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};try{await currentAudio.play();return}catch(e){URL.revokeObjectURL(url);currentAudio=null}}}
  }catch(e){console.warn('English cloud voice unavailable',e)}
- if(!browserSpeak(text))setRobot('English voice is unavailable on this device. You can still read my reply.');
+ if(!browserSpeak(text))setRobot('Voice playback is unavailable on this device. You can still read the reply.');
 }
 const robotFace=$('robotCompanion');robotFace.addEventListener('pointermove',e=>{const r=robotFace.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate('+Math.max(-4,Math.min(4,x*9))+'px,'+Math.max(-3,Math.min(3,y*7))+'px)')});robotFace.addEventListener('pointerleave',()=>robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate(0,0)'));
 const robotGestures=['gesture-wave','gesture-nod'];let gestureIndex=0;setInterval(()=>{const robot=$('robotCompanion');robotGestures.forEach(x=>robot.classList.remove(x));const gesture=robotGestures[gestureIndex++%robotGestures.length];robot.classList.add(gesture);setTimeout(()=>robot.classList.remove(gesture),1300)},6500);
