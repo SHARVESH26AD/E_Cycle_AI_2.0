@@ -435,9 +435,10 @@ def roboflow_ensemble(image_path):
         from inference_sdk import InferenceHTTPClient
         _ROBOFLOW_CLIENT=InferenceHTTPClient(api_url="https://serverless.roboflow.com",api_key=key)
     outputs=[]
-    for model_id in model_ids:
+    def infer_one(model_id):
         try:
             raw=_ROBOFLOW_CLIENT.infer(image_path,model_id=model_id)
+            items=[]
             for item in roboflow_predictions(raw):
                 canonical=canonical_ewaste_label(item["name"])
                 if not canonical or item["confidence"]<float(os.getenv("EWASTE_MIN_CONF","0.22")):
@@ -445,9 +446,18 @@ def roboflow_ensemble(image_path):
                 item["raw_label"]=item["name"]
                 item["name"]=canonical
                 item["source_model"]=model_id
-                outputs.append(item)
+                items.append(item)
+            return model_id,items,None
         except Exception as model_exc:
-            app.logger.warning("E-waste detector unavailable (%s): %s",model_id,type(model_exc).__name__)
+            return model_id,[],model_exc
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    with ThreadPoolExecutor(max_workers=min(4,len(model_ids))) as pool:
+        futures=[pool.submit(infer_one,model_id) for model_id in model_ids]
+        for future in as_completed(futures):
+            model_id,items,error=future.result()
+            if error:
+                app.logger.warning("E-waste detector unavailable (%s): %s",model_id,type(error).__name__)
+            outputs.extend(items)
     # Merge overlapping duplicate detections, preserving all independent model evidence.
     def iou(a,b):
         x1=max(a[0],b[0]); y1=max(a[1],b[1]); x2=min(a[2],b[2]); y2=min(a[3],b[3])
