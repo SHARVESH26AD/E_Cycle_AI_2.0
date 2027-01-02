@@ -415,3 +415,5 @@ body{background:#071321;color:#edf6ff}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#10243a;color:#effaff;border:1px solid #3a617c}
 .leaflet-container{background:#0a1b2b;outline:0}.map-panel #recyclingMap{border-radius:12px;overflow:hidden}
 @media(max-width:760px){.hero-sphere{width:240px}.hero-visual{height:270px}.robot-hand{top:70px}}
+
+.auth-provider-note{margin:14px 0 0!important;padding:12px 14px;border:1px solid #536a78;border-radius:10px;background:#102638;color:#b9d9df!important;font-size:12px!important;line-height:1.6!important;text-align:left!important}.social-button[aria-disabled="true"]{opacity:.68;cursor:not-allowed;filter:saturate(.55)}
