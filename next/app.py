@@ -423,10 +423,22 @@ def chat():
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
                 reply,model=groq_generate(contents,instructions,600)
+                reply_language_codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
+                if language in reply_language_codes:
+                    pattern={"தமிழ்":r"[\\u0B80-\\u0BFF]","हिन्दी":r"[\\u0900-\\u097F]","తెలుగు":r"[\\u0C00-\\u0C7F]","ಕನ್ನಡ":r"[\\u0C80-\\u0CFF]","മലയാളം":r"[\\u0D00-\\u0D7F]","বাংলা":r"[\\u0980-\\u09FF]","मराठी":r"[\\u0900-\\u097F]","العربية":r"[\\u0600-\\u06FF]","中文":r"[\\u4E00-\\u9FFF]","日本語":r"[\\u3040-\\u30FF\\u4E00-\\u9FFF]"}.get(language)
+                    if pattern and not re.search(pattern,reply):
+                        translated=public_translate_text(reply,reply_language_codes[language],"auto")
+                        if translated: reply=translated
                 return jsonify(reply=reply,model=model,provider="groq")
             except Exception as groq_exc:
                 app.logger.warning("Fast backup chat AI unavailable: %s",type(groq_exc).__name__)
         reply,model=gemini_generate(contents,instructions,900)
+        reply_language_codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
+        if language in reply_language_codes:
+            pattern={"தமிழ்":r"[\\u0B80-\\u0BFF]","हिन्दी":r"[\\u0900-\\u097F]","తెలుగు":r"[\\u0C00-\\u0C7F]","ಕನ್ನಡ":r"[\\u0C80-\\u0CFF]","മലയാളം":r"[\\u0D00-\\u0D7F]","বাংলা":r"[\\u0980-\\u09FF]","मराठी":r"[\\u0900-\\u097F]","العربية":r"[\\u0600-\\u06FF]","中文":r"[\\u4E00-\\u9FFF]","日本語":r"[\\u3040-\\u30FF\\u4E00-\\u9FFF]"}.get(language)
+            if pattern and not re.search(pattern,reply):
+                translated=public_translate_text(reply,reply_language_codes[language],"auto")
+                if translated: reply=translated
         return jsonify(reply=reply,model=model,provider="gemini")
     except Exception as exc:
         app.logger.warning("All hosted chat AI providers unavailable; serving local guidance: %s",type(exc).__name__)
@@ -436,10 +448,8 @@ def chat():
         if target in codes:
             try:
                 import requests
-                tr=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":codes[target],"dt":"t","q":reply[:4500]},timeout=(4,8))
-                tr.raise_for_status()
-                translated="".join(part[0] for part in tr.json()[0] if part and part[0])
-                if translated.strip(): reply=translated
+                translated=public_translate_text(reply,codes[target],"auto")
+                if translated: reply=translated
             except Exception as translate_exc: app.logger.warning("Local guidance translation failed: %s",type(translate_exc).__name__)
         return jsonify(reply=reply,model="local-guidance",provider="local-fallback",notice="AI provider temporarily unavailable; this is built-in guidance, not a generated general-purpose AI answer.")
 
