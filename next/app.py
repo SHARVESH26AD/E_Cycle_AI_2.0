@@ -354,13 +354,49 @@ def roboflow_infer(image_path):
         )
     return _ROBOFLOW_CLIENT.infer(image_path,model_id=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43"))
 
+def canonical_ewaste_label(label):
+    """Map public e-waste model taxonomies to useful component names; reject generic objects and people."""
+    s=re.sub(r"[_\-]+"," ",str(label or "").lower()).strip()
+    rules=[
+        (r"\b(wire|wires|cable|cables|cord|cords|jumper|patch cord|internet cable)\b","Wire / cable"),
+        (r"\b(plug|socket|connector|charging port|port board|extension|power strip)\b","Plug / connector"),
+        (r"\b(charger|charging|adapter|laptopadapter|power supply|battery charger)\b","Charger / adapter"),
+        (r"\b(battery|batteries|cell battery|dry cell|phone battery|laptop battery|9v|power bank)\b","Battery"),
+        (r"\b(pcb|printed circuit|motherboard|circuit board|charging port board|development board)\b","PCB / circuit board"),
+        (r"\b(ic|chip|processor|cpu|transistor|semiconductor|microcontroller)\b","IC / chip / processor"),
+        (r"\b(ram|memory|memory card|sd card)\b","RAM / memory"),
+        (r"\b(hdd|hard disk|ssd|storage|flash drive|pendrive|usb drive)\b","Storage / drive"),
+        (r"\b(capacitor|capacitors|resistor|resistors|diode|inductor|relay|fuse|led|transistor|component)\b","Electronic component"),
+        (r"\b(keyboard|mouse|monitor|screen|display|laptop|notebook|desktop|computer|smart phone|smartphone|mobile|phone|tablet|router|network switch|printer|scanner|television|tv|camera|speaker|headphone|earphone|remote control|microwave|refrigerator|fridge|washing machine|air conditioner|fan|motor|iron|kettle|toaster|blender|appliance|electronic waste|e waste)\b","Electronic device / appliance"),
+    ]
+    for pattern,canonical in rules:
+        if re.search(pattern,s):
+            if canonical=="Electronic device / appliance":
+                exact={
+                    "keyboard":"Keyboard","mouse":"Computer mouse","monitor":"Monitor","screen":"Screen / display",
+                    "display":"Screen / display","laptop":"Laptop","notebook":"Laptop","desktop":"Desktop computer",
+                    "computer":"Computer","smart phone":"Smartphone","smartphone":"Smartphone","mobile":"Mobile phone",
+                    "phone":"Mobile phone","tablet":"Tablet","router":"Router","network switch":"Network switch",
+                    "printer":"Printer","scanner":"Scanner","television":"Television","tv":"Television",
+                    "camera":"Camera","speaker":"Speaker","headphone":"Headphones","earphone":"Earphones",
+                    "remote control":"Remote control","microwave":"Microwave","refrigerator":"Refrigerator",
+                    "fridge":"Refrigerator","washing machine":"Washing machine","air conditioner":"Air conditioner",
+                    "fan":"Fan","motor":"Motor","iron":"Electric iron","kettle":"Electric kettle",
+                    "toaster":"Toaster","blender":"Blender","appliance":"Electronic appliance",
+                    "electronic waste":"Electronic waste item","e waste":"Electronic waste item"
+                }
+                return exact.get(s,canonical)
+            return canonical
+    return None
+
 def roboflow_ensemble(image_path):
-    """Optional multi-model consensus. Configure comma-separated Roboflow model IDs with matching class taxonomies."""
+    """Union specialist e-waste models so each model adds its own classes; never merge general COCO people into e-waste."""
     primary=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43").strip()
-    model_ids=[x.strip() for x in os.getenv("ROBOFLOW_MODEL_IDS",primary).split(",") if x.strip()]
-    model_ids=list(dict.fromkeys(model_ids))
-    if len(model_ids)<=1:
-        return roboflow_infer(image_path),False
+    configured=os.getenv("ROBOFLOW_MODEL_IDS","").strip()
+    model_ids=[primary]+([x.strip() for x in configured.split(",") if x.strip()] if configured else [])
+    # Broad coverage includes appliance/accessory labels, while the component model adds small PCB parts.
+    model_ids += ["e-waste-alwua/5","e-waste-ojvb8/3"]
+    model_ids=list(dict.fromkeys(x for x in model_ids if x))[:4]
     global _ROBOFLOW_CLIENT
     key=(os.getenv("ROBOFLOW_API_KEY") or "").strip()
     if not key: raise RuntimeError("ROBOFLOW_API_KEY is not configured.")
@@ -368,40 +404,41 @@ def roboflow_ensemble(image_path):
         from inference_sdk import InferenceHTTPClient
         _ROBOFLOW_CLIENT=InferenceHTTPClient(api_url="https://serverless.roboflow.com",api_key=key)
     outputs=[]
-    for model_id in model_ids[:4]:
-        raw=_ROBOFLOW_CLIENT.infer(image_path,model_id=model_id)
-        for item in roboflow_predictions(raw):
-            item["source_model"]=model_id
-            outputs.append(item)
-    # A detection is trusted only when at least two independent models agree
-    # on the class and substantially overlapping location.
+    for model_id in model_ids:
+        try:
+            raw=_ROBOFLOW_CLIENT.infer(image_path,model_id=model_id)
+            for item in roboflow_predictions(raw):
+                canonical=canonical_ewaste_label(item["name"])
+                if not canonical or item["confidence"]<float(os.getenv("EWASTE_MIN_CONF","0.22")):
+                    continue
+                item["raw_label"]=item["name"]
+                item["name"]=canonical
+                item["source_model"]=model_id
+                outputs.append(item)
+        except Exception as model_exc:
+            app.logger.warning("E-waste detector unavailable (%s): %s",model_id,type(model_exc).__name__)
+    # Merge overlapping duplicate detections, preserving all independent model evidence.
     def iou(a,b):
         x1=max(a[0],b[0]); y1=max(a[1],b[1]); x2=min(a[2],b[2]); y2=min(a[3],b[3])
         inter=max(0,x2-x1)*max(0,y2-y1)
         aa=max(0,a[2]-a[0])*max(0,a[3]-a[1]); bb=max(0,b[2]-b[0])*max(0,b[3]-b[1])
         return inter/max(1e-9,aa+bb-inter)
-    groups=[]
+    merged=[]
     for item in sorted(outputs,key=lambda x:x["confidence"],reverse=True):
-        match=None
-        for group in groups:
-            if group[0]["name"]==item["name"] and iou(group[0]["box"],item["box"])>=0.35 and all(x["source_model"]!=item["source_model"] for x in group):
-                match=group; break
-        if match is None: groups.append([item])
-        else: match.append(item)
-    result=[]
-    for group in groups:
-        votes=len({x["source_model"] for x in group})
-        best=max(group,key=lambda x:x["confidence"]).copy()
-        if votes<2:
-            best["name"]="Unverified object"
-            best["verified"]=False
-            best["candidate_labels"]=sorted({x["name"] for x in group})
+        match=next((m for m in merged if m["name"]==item["name"] and iou(m["box"],item["box"])>=0.40),None)
+        if match is None:
+            out=item.copy();out["source_models"]=[item["source_model"]]
+            merged.append(out)
         else:
-            best["verified"]=True
-            best["model_votes"]=votes
-            best["box"]=[round(sum(x["box"][i] for x in group)/len(group),2) for i in range(4)]
-        result.append(best)
-    return {"predictions":result},True
+            match["source_models"]=sorted(set(match["source_models"]+[item["source_model"]]))
+            match["confidence"]=max(match["confidence"],item["confidence"])
+            match["box"]=[round((match["box"][i]+item["box"][i])/2,2) for i in range(4)]
+    for item in merged:
+        item["verified"]=len(item["source_models"])>1
+        item["category"]="e-waste component candidate"
+        item["candidate_labels"]=[item["raw_label"]]
+        item["verification_source"]="e-waste specialist model(s): "+", ".join(item["source_models"])
+    return {"predictions":merged},len(model_ids)>1
 
 def roboflow_predictions(raw):
     items=[]
@@ -610,33 +647,13 @@ def track():
     if "image" not in request.files: return jsonify(error="No camera frame received."),400
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f: request.files["image"].save(f.name); path=f.name
     try:
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            specialist_future=pool.submit(roboflow_ensemble,path)
-            general_future=pool.submit(roboflow_general_infer,path)
-            raw,ensemble_used=specialist_future.result(timeout=35)
-            general_available=True
-            try:
-                general_raw=general_future.result(timeout=35)
-                general_items=roboflow_predictions(general_raw)
-            except Exception as general_exc:
-                general_available=False; general_items=[]
-                app.logger.warning("General YOLO cross-check unavailable: %s",type(general_exc).__name__)
-        specialist_items=roboflow_predictions(raw)
-        items=fuse_specialist_and_general(specialist_items,general_items) if general_available else [
-            {**p,"candidate_labels":[p["name"]],"verified":False,
-             "category":"e-waste specialist candidate","verification_source":"specialist model prediction; general model unavailable"}
-            for p in specialist_items
-        ]
-        items=assign_track_ids(items)
-        app.logger.warning("Live YOLO frame: specialist=%d general=%d merged=%d ensemble=%s",
-                           len(specialist_items),len(general_items),len(items),ensemble_used)
-        return jsonify(provider="roboflow-dual-yolo",predictions=items,tracking=True,
-                       specialist_model=os.getenv("ROBOFLOW_MODEL_ID","e-waste-dataset-r0ojc/43"),
-                       general_model=os.getenv("GENERAL_OBJECT_MODEL_ID","yolov8n-640") if general_available else None,
-                       ensemble=ensemble_used,
-                       tracking_method="IoU association across successive dual-model frames",
-                       verification="Specialist and general YOLO agreement; conflicting specialist labels are replaced by general-object predictions. Unmatched specialist labels are marked unverified.")
+        raw,ensemble_used=roboflow_ensemble(path)
+        items=assign_track_ids(roboflow_predictions(raw))
+        app.logger.info("Live e-waste YOLO frame: %d e-waste detections; ensemble=%s",len(items),ensemble_used)
+        return jsonify(provider="roboflow-ewaste-ensemble",predictions=items,tracking=True,
+                       specialist_models=["e-waste-dataset-r0ojc/43","e-waste-alwua/5","e-waste-ojvb8/3"],
+                       ensemble=ensemble_used,tracking_method="IoU association across e-waste specialist models",
+                       verification="General person/object detections are excluded from e-waste results. Only recognised electronic-device and component labels are displayed.")
     except Exception as exc:
         app.logger.exception("Dual-model live inference failed (%s)",type(exc).__name__)
         return jsonify(error="Live YOLO inference failed. Check Roboflow API access and model availability."),502
@@ -686,7 +703,10 @@ def component_review(image_path, predictions, damage_evidence=None):
     """Multimodal Gemini visual review; no OpenAI calls."""
     if not (os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY") or "").strip(): return None
     with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
-    prompt=("Inspect this image independently of the detector. Identify the visible object as specifically as the pixels support. Return concise labelled key-value lines, not essay paragraphs. "
+    prompt=("You are an e-waste-only inspector. Ignore people, faces, hands, clothing, furniture, pets, scenery and every non-electronic background object. NEVER assign rupee values to a person or non-electronic object. "
+    "Report ONLY visible electronic waste, electrical/electronic components, cables, wires, plugs, sockets, chargers, adapters, batteries of all visible types, PCBs, chips, RAM, connectors, appliances and electronic devices. "
+    "If no electronic waste is visible, output exactly: NO E-WASTE DETECTED: No electronic item is visible in this frame. Do not give any prices. "
+    "For each electronic item, use a short, clean key-value report with one short line per field. "
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, "
     "capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
     "Do not force these into generic 'unidentified object' if a common component name is visually supported. "
@@ -694,11 +714,11 @@ def component_review(image_path, predictions, damage_evidence=None):
     "Analyse each visible object separately. The YOLO predictions are clues, not truth; inspect the pixels independently and correct likely mislabels when visual evidence supports it. "
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
     "Do not call a common visible component unidentified just because it is small. If YOLO found nothing, still inspect the image and identify any visible likely object. "
-    "For EACH object, output a separate numbered report with: MOST LIKELY OBJECT / CATEGORY and alternative candidates if uncertain; DESCRIPTION and purpose; VISIBLE COMPONENTS; VISIBLE DAMAGE (burns, cracks, cuts, corrosion, swelling, broken/missing parts; if none visible say no obvious visible damage); DAMAGE LOCATION (specific image region such as upper-left casing, lower edge, connector side, centre PCB; if none say no damaged region visible); VISUAL CONDITION; "
+    "For EACH electronic item, output a separate numbered report with: MOST LIKELY OBJECT / CATEGORY; DESCRIPTION (max 12 words); VISIBLE DAMAGE (max 12 words); DAMAGE LOCATION (max 8 words); VISUAL CONDITION (max 8 words); "
     "BEFORE DAMAGE VALUE: give one indicative INR range for the item in intact condition; AFTER DAMAGE VALUE: give one indicative INR range for its current visible condition and likely recovery/resale; "
     "RECOVERY DECISION (likely REUSABLE, RECYCLABLE, or NOT RECOVERABLE only with visible evidence; otherwise likely recyclable pending inspection); "
     "Do not provide a third competing price. Use only BEFORE DAMAGE VALUE and AFTER DAMAGE VALUE; after-damage value should reflect likely recoverable/resale value. "
-    "CONFIDENCE and WHAT TO CHECK NEXT. "
+    "CONFIDENCE and WHAT TO CHECK NEXT (max 8 words). "
     "Never omit the two rupee estimates because exact model, weight, brand or material grade is unknown. Use a wider low-confidence category-average range instead. For tiny components use small-part category estimates. For non-electronic objects give a likely second-hand before/after estimate and mark e-waste recovery as not applicable in the decision field. "
     "Do not invent exact weight, purity, working status, hidden damage, exact brand/model or live buyer quotes. All values are probability-based indicative estimates, not live verified prices. State assumptions and that physical testing, actual weight, grade and current local Chennai/Tamil Nadu recycler rates may change them. If several objects are visible, do not combine their values into one total unless you also show each object's separate estimate.\n")
     if damage_evidence:
@@ -730,12 +750,13 @@ def live_review():
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f:
         request.files["image"].save(f.name); path=f.name
     try:
-        damage_evidence=roboflow_damage_review(path,predictions[:20])
-        review=component_review(path,predictions[:20],damage_evidence)
+        ewaste_predictions=[p for p in predictions[:20] if canonical_ewaste_label(p.get("name") or p.get("raw_label"))]
+        damage_evidence=roboflow_damage_review(path,ewaste_predictions)
+        review=component_review(path,ewaste_predictions,damage_evidence)
         if not review:
-            review = fallback_component_report(predictions,damage_evidence)
-        return jsonify(review=review,damage_evidence=damage_evidence,
-            review_type="Groq/Gemini visual review plus per-component Roboflow damage YOLO; indicative estimates")
+            review = fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+        return jsonify(review=review,damage_evidence=damage_evidence,predictions=ewaste_predictions,
+            review_type="E-waste-only visual review plus per-component YOLO damage checks; indicative INR estimates")
     finally:
         try: os.unlink(path)
         except OSError: pass
@@ -782,9 +803,9 @@ def analyze():
             return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice,component_insights=components,damage_evidence=damage_evidence,recovery_value=None)
         key=os.getenv("ROBOFLOW_API_KEY")
         if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
-        raw=roboflow_infer(path)
+        raw,ensemble_used=roboflow_ensemble(path)
         preds=roboflow_predictions(raw)
-        notice="Model predictions are not proof of material composition or safety."
+        notice="E-waste-only specialist model predictions; people and general objects are excluded."
         save_scan("roboflow",preds,quality,notice)
         damage_evidence=roboflow_damage_review(path,preds)
         components=component_review(path,preds,damage_evidence)
