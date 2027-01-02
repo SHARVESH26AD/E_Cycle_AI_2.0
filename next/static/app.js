@@ -83,73 +83,72 @@ async function loadAnalytics(){
  }catch(e){const p=document.createElement('p');p.className='muted';p.textContent=e.message;host.append(p)}
 }
 function scaledCanvas(source,maxSide=1200){const scale=Math.min(1,maxSide/Math.max(source.videoWidth||source.width,source.videoHeight||source.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round((source.videoWidth||source.width)*scale));c.height=Math.max(1,Math.round((source.videoHeight||source.height)*scale));c.getContext('2d').drawImage(source,0,0,c.width,c.height);return c}
-function addMessage(role,text){const welcome=document.querySelector('.welcome');if(welcome)welcome.remove();const el=document.createElement('div');el.className='message '+role;el.textContent=text;$('messages').appendChild(el);$('messages').scrollTop=$('messages').scrollHeight;return el}
+function addMessage(role,text,imageUrl=null){const welcome=document.querySelector('.welcome');if(welcome)welcome.remove();const el=document.createElement('div');el.className='message '+role;const body=document.createElement('div');body.textContent=text;el.append(body);if(imageUrl){const image=document.createElement('img');image.src=imageUrl;image.alt='Image attached to this message';image.className='message-image';el.append(image)}$('messages').appendChild(el);$('messages').scrollTop=$('messages').scrollHeight;return el}
 history.slice(-30).forEach(item=>{if(item&&['user','assistant'].includes(item.role)&&typeof item.content==='string')addMessage(item.role,item.content)});
 function setRobot(text,speaking=false){$('robotSpeech').textContent=text;$('robotCompanion').classList.toggle('speaking',speaking)}
 let currentAudio=null;
-function detectVoiceLanguage(text,selected='Auto'){
- const map={'தமிழ்':'ta-IN','हिन्दी':'hi-IN','తెలుగు':'te-IN','ಕನ್ನಡ':'kn-IN','മലയാളം':'ml-IN','বাংলা':'bn-IN','मराठी':'mr-IN','English':'en-IN','Español':'es-ES','Français':'fr-FR','العربية':'ar-SA','中文':'zh-CN','日本語':'ja-JP'};
- if(selected!=='Auto')return map[selected]||'en-IN';
- const ranges=[['ta-IN',0x0B80,0x0BFF],['hi-IN',0x0900,0x097F],['te-IN',0x0C00,0x0C7F],['kn-IN',0x0C80,0x0CFF],['ml-IN',0x0D00,0x0D7F],['bn-IN',0x0980,0x09FF],['ar-SA',0x0600,0x06FF],['zh-CN',0x4E00,0x9FFF],['ja-JP',0x3040,0x30FF]];
- for(const ch of Array.from(text||'')){const cp=ch.codePointAt(0);for(const [locale,start,end] of ranges)if(cp>=start&&cp<=end)return locale;}
- const browser=(navigator.language||'en-IN').toLowerCase();
- return browser.startsWith('ta')?'ta-IN':browser.startsWith('hi')?'hi-IN':browser.startsWith('te')?'te-IN':browser.startsWith('kn')?'kn-IN':browser.startsWith('ml')?'ml-IN':browser.startsWith('bn')?'bn-IN':browser.startsWith('mr')?'mr-IN':browser.startsWith('es')?'es-ES':browser.startsWith('fr')?'fr-FR':browser.startsWith('ar')?'ar-SA':browser.startsWith('zh')?'zh-CN':browser.startsWith('ja')?'ja-JP':'en-IN';
-}
-function cleanSpeechText(value){return String(value||'').replace(/!\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' ').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/^\s*[-*+]\s+/gm,'').replace(/^\s*[-*_]{3,}\s*$/gm,' ').replace(/^\s*>\s?/gm,'').replace(/\\([*_\x60#])/g,'$1').replace(/\*{1,3}|_{1,3}|~~|\x60{1,3}/g,'').replace(/[>#|{}\[\]<>\\^~]/g,' ').replace(/&(?:nbsp|amp|lt|gt|quot);/gi,' ').replace(/\s+/g,' ').trim();}
-function browserSpeak(text,lang){
+function cleanSpeechText(value){return String(value||'').replace(/!\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,' ').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/^\s*[-*+]\s+/gm,'').replace(/^\s*[-*_]{3,}\s*$/gm,' ').replace(/^\s*>\s?/gm,'').replace(/\*\*|_{1,3}|~~/g,'').replace(/[>#|{}\[\]<>\\^~]/g,' ').replace(/&(?:nbsp|amp|lt|gt|quot);/gi,' ').replace(/\s+/g,' ').trim()}
+function browserSpeak(text){
  if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined')return false;
- const map={'தமிழ்':'ta-IN','हिन्दी':'hi-IN','తెలుగు':'te-IN','ಕನ್ನಡ':'kn-IN','മലയാളം':'ml-IN','বাংলা':'bn-IN','मराठी':'mr-IN','English':'en-IN','Español':'es-ES','Français':'fr-FR','العربية':'ar-SA','中文':'zh-CN','日本語':'ja-JP'};
- const target=map[lang]||detectVoiceLanguage(text,lang),u=new SpeechSynthesisUtterance(text);u.lang=target;u.rate=1.0;
- const voices=window.speechSynthesis.getVoices(),prefix=target.split('-')[0].toLowerCase(),v=voices.find(x=>x.lang.toLowerCase()===target.toLowerCase())||voices.find(x=>x.lang.toLowerCase().startsWith(prefix));
- if(!v)return false;
- u.voice=v;u.onstart=()=>setRobot(text,true);u.onend=()=>setRobot('E BOT · Voice reply complete');u.onerror=()=>setRobot('The '+target+' voice failed on this device.');
+ const u=new SpeechSynthesisUtterance(text);u.lang='en-IN';u.rate=1.0;
+ const voices=window.speechSynthesis.getVoices(),v=voices.find(x=>x.lang.toLowerCase()==='en-in')||voices.find(x=>x.lang.toLowerCase().startsWith('en'));
+ if(v)u.voice=v;u.onstart=()=>setRobot(text,true);u.onend=()=>setRobot('E BOT · English voice reply complete');
  window.speechSynthesis.resume();window.speechSynthesis.speak(u);return true;
 }
 async function speak(text){
  if(!speakReplies||!text)return;text=cleanSpeechText(text);if(!text)return;
  window.speechSynthesis?.cancel();if(currentAudio){currentAudio.pause();currentAudio=null}
- const selected=$('speechLanguage')?.value||'Follow reply',replyLang=$('language')?.value||'Auto',lang=selected==='Follow reply'?replyLang:selected;
- let speechText=text,cloudFailed=false;
  try{
-  const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:lang})});
-  if(r.ok){
-   const blob=await r.blob();
-   if(blob.size){
-    const url=URL.createObjectURL(blob);currentAudio=new Audio(url);
-    currentAudio.onplay=()=>setRobot('Speaking in '+(lang==='Auto'?'the detected reply language':lang),true);
-    currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};
-    try{await currentAudio.play();return}catch(playError){console.warn('Cloud audio playback was blocked:',playError.name);currentAudio=null;URL.revokeObjectURL(url);cloudFailed=true}
-   }
-  }else{
-   const failure=await r.json().catch(()=>({}));
-   if(failure.translation_required||failure.fallback==='unavailable'){setRobot(failure.error||'The selected-language voice is unavailable. No English voice was substituted.');return}
-   if(failure.speech_text)speechText=cleanSpeechText(failure.speech_text);
-   cloudFailed=true;
-  }
- }catch(e){console.warn('Cloud voice request failed:',e.message);cloudFailed=true}
- const scriptRanges={'தமிழ்':/[\u0B80-\u0BFF]/,'हिन्दी':/[\u0900-\u097F]/,'తెలుగు':/[\u0C00-\u0C7F]/,'ಕನ್ನಡ':/[\u0C80-\u0CFF]/,'മലയാളം':/[\u0D00-\u0D7F]/,'বাংলা':/[\u0980-\u09FF]/,'मराठी':/[\u0900-\u097F]/,'العربية':/[\u0600-\u06FF]/,'中文':/[\u4E00-\u9FFF]/,'日本語':/[\u3040-\u30FF\u4E00-\u9FFF]/};
- const targetLang=lang==='Follow reply'?'Auto':lang;
- if(targetLang!=='Auto'&&targetLang!=='English'&&scriptRanges[targetLang]&&!scriptRanges[targetLang].test(speechText)){
-  setRobot('The '+targetLang+' translation or voice service is unavailable. I did not substitute English speech.');return;
- }
- if(browserSpeak(speechText,targetLang))return;
- setRobot(cloudFailed?'Cloud voice failed and no matching installed device voice is available.':'No matching voice is installed on this device.');
+  const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+  if(r.ok){const blob=await r.blob();if(blob.size){const url=URL.createObjectURL(blob);currentAudio=new Audio(url);currentAudio.onplay=()=>setRobot('Speaking in English',true);currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};try{await currentAudio.play();return}catch(e){URL.revokeObjectURL(url);currentAudio=null}}}
+ }catch(e){console.warn('English cloud voice unavailable',e)}
+ if(!browserSpeak(text))setRobot('English voice is unavailable on this device. You can still read my reply.');
 }
 const robotFace=$('robotCompanion');robotFace.addEventListener('pointermove',e=>{const r=robotFace.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate('+Math.max(-4,Math.min(4,x*9))+'px,'+Math.max(-3,Math.min(3,y*7))+'px)')});robotFace.addEventListener('pointerleave',()=>robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate(0,0)'));
 const robotGestures=['gesture-wave','gesture-thumb','gesture-point','gesture-nod','gesture-shake'];let gestureIndex=0;setInterval(()=>{const robot=$('robotCompanion');robotGestures.forEach(x=>robot.classList.remove(x));const gesture=robotGestures[gestureIndex++%robotGestures.length];robot.classList.add(gesture);setTimeout(()=>robot.classList.remove(gesture),1300)},6500);
 $('robotCompanion').addEventListener('click',()=>{go('conversation');$('message').focus();setRobot('I am listening. What would you like to ask?');speak('Hello! I am E BOT, Ewaste Based Object Technology. Ask me anything.')});$('robotCompanion').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('robotCompanion').click()}});
-$('speakToggle').addEventListener('click',()=>{speakReplies=!speakReplies;$('speakToggle').style.color=speakReplies?'#ff83ce':'#9eacc3';if(!speakReplies)window.speechSynthesis?.cancel()});
-$('languageTop').addEventListener('click',()=>{go('conversation');$('language').focus()});
+$('speakToggle').addEventListener('click',()=>{speakReplies=!speakReplies;$('speakToggle').style.color=speakReplies?'#63e5db':'#92a8c0';if(!speakReplies)window.speechSynthesis?.cancel()});
 
 document.querySelectorAll('.suggestions button').forEach(b=>b.addEventListener('click',()=>{$('message').value=b.textContent;$('message').focus()}));
-$('chatForm').addEventListener('submit',async e=>{e.preventDefault();const message=$('message').value.trim();if(!message)return;addMessage('user',message);$('message').value='';const pending=addMessage('assistant','Thinking…');pending.style.opacity='.65';const payload={message,language:$('language').value,history:history.slice(-14),camera_context:lastDetection?JSON.stringify(lastDetection):''};if(selectedImage){payload.image_data=await (async file=>{const bmp=await createImageBitmap(file);const scale=Math.min(1,1200/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.78)})(selectedImage)}else if(lastCameraImage){payload.image_data=lastCameraImage}history.push({role:'user',content:message});localStorage.setItem('ecycle-chat-history',JSON.stringify(history.slice(-30)));try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const raw=await r.text();let data={};try{data=raw?JSON.parse(raw):{}}catch(parseError){data={error:'The server returned an unreadable response. Please retry; your message is safe.'}}pending.remove();if(!r.ok)throw new Error(data.error||('Assistant request failed (HTTP '+r.status+').'));if(!data.reply)throw new Error(data.error||'The assistant returned an empty response. Please retry.');addMessage('assistant',data.reply);history.push({role:'assistant',content:data.reply});localStorage.setItem('ecycle-chat-history',JSON.stringify(history.slice(-30)));speak(data.reply);setRobot(data.reply)}catch(err){pending.remove();addMessage('error',err.message);setRobot('I could not connect just now. Please try again.')}});
+$('chatForm').addEventListener('submit',async e=>{
+ e.preventDefault();const message=$('message').value.trim();if(!message)return;
+ const file=selectedImage;const userImageUrl=file?URL.createObjectURL(file):null;
+ const bubble=addMessage('user',message,userImageUrl);
+ $('message').value='';$('message').disabled=true;$('sendChat').disabled=true;
+ const pending=addMessage('assistant','Thinking…');pending.style.opacity='.65';
+ const payload={message,history:history.slice(-14),camera_context:lastDetection?JSON.stringify(lastDetection).slice(0,5000):''};
+ try{
+  if(file){
+   let dataUrl='';
+   try{
+    const bmp=await createImageBitmap(file);const scale=Math.min(1,1400/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*scale));c.height=Math.max(1,Math.round(bmp.height*scale));
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);dataUrl=c.toDataURL('image/jpeg',.82);
+   }catch(imageError){
+    dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The selected image could not be read.'));reader.readAsDataURL(file)});
+   }
+   if(!/^data:image\/(?:jpeg|png|webp);base64,/.test(dataUrl))throw new Error('Please choose a JPEG, PNG or WebP image.');
+   payload.image_data=dataUrl;payload.image_name=file.name||'attached-image.jpg';
+  }else if(lastCameraImage){payload.image_data=lastCameraImage}
+  history.push({role:'user',content:message});localStorage.setItem('ecycle-chat-history',JSON.stringify(history.slice(-30)));
+  const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const raw=await r.text();let data={};try{data=raw?JSON.parse(raw):{}}catch(err){throw new Error('The server returned an unreadable response. Please retry.')};
+  if(!r.ok)throw new Error(data.error||('Assistant request failed (HTTP '+r.status+').'));
+  if(!data.reply)throw new Error(data.error||'The assistant returned an empty response. Please retry.');
+  pending.remove();bubble.dataset.attachment=file?'sent':'none';
+  addMessage('assistant',data.reply);history.push({role:'assistant',content:data.reply});localStorage.setItem('ecycle-chat-history',JSON.stringify(history.slice(-30)));
+  speak(data.reply);setRobot(data.reply);
+  selectedImage=null;$('chatImage').value='';$('imageChip').hidden=true;$('imageChip').innerHTML='';
+ }catch(err){pending.remove();addMessage('error',err.message+' Your image remains attached so you can retry.');setRobot('I could not complete that request. '+err.message)}
+ finally{$('message').disabled=false;$('sendChat').disabled=false;$('message').focus();if(userImageUrl)setTimeout(()=>URL.revokeObjectURL(userImageUrl),120000)}
+});
 $('message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});
 $('attach').addEventListener('click',()=>$('chatImage').click());$('chatImage').addEventListener('change',()=>{selectedImage=$('chatImage').files[0]||null;$('imageChip').hidden=!selectedImage;$('imageChip').innerHTML='';if(selectedImage){const im=document.createElement('img');im.src=URL.createObjectURL(selectedImage);im.alt='Selected image preview';im.style.cssText='width:58px;height:58px;object-fit:cover;border-radius:9px;vertical-align:middle;margin-right:10px';const name=document.createElement('span');name.textContent=selectedImage.name;const rm=document.createElement('button');rm.type='button';rm.textContent='×';rm.title='Remove image';rm.style.cssText='margin-left:12px;border:0;border-radius:50%;width:25px;height:25px;background:#3b263d;color:#fff;cursor:pointer';rm.onclick=()=>{$('chatImage').value='';selectedImage=null;$('imageChip').hidden=true};$('imageChip').append(im,name,rm)}});
 $('voice').addEventListener('click',()=>{
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){addMessage('error','Speech-to-text is not available in this browser. Use the latest Chrome or Edge and allow microphone access.');return}
  if(recognition){try{recognition.stop()}catch(e){}recognition=null;$('voice').classList.remove('listening');$('voice').textContent='🎙';setRobot('Voice input stopped.');return}
- recognition=new SR();recognition.lang=detectVoiceLanguage('', $('language').value);recognition.interimResults=true;recognition.continuous=false;
+ recognition=new SR();recognition.lang='en-IN';recognition.interimResults=true;recognition.continuous=false;
  $('voice').classList.add('listening');$('voice').textContent='■';setRobot('Listening in '+recognition.lang+'…');
  recognition.onresult=e=>{let finalText='',interim='';for(let i=e.resultIndex;i<e.results.length;i++){const part=e.results[i][0].transcript;if(e.results[i].isFinal)finalText+=part;else interim+=part}$('message').value=finalText||interim};
  recognition.onerror=e=>{const msg=e.error==='not-allowed'?'Microphone permission is blocked. Allow microphone access for this site.':e.error==='no-speech'?'No speech was heard. Tap the microphone and try again.':'Voice input failed ('+e.error+'). Check microphone permission and the selected language.';addMessage('error',msg)};
