@@ -41,7 +41,37 @@ def login_required(fn):
 @app.get("/health")
 def health():
     model_file=Path(os.getenv("MODEL_PATH",str(BASE/"models"/"ewaste_best.pt")))
-    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=bool(os.getenv("GEMINI_API_KEY")),ai_provider="gemini" if os.getenv("GEMINI_API_KEY") else None,roboflow=bool(os.getenv("ROBOFLOW_API_KEY")),local_model=model_file.exists(),live_tracking=bool(os.getenv("ROBOFLOW_API_KEY")))
+    groq_ready=bool((os.getenv("GROQ_API_KEY") or "").strip())
+    gemini_ready=bool((os.getenv("GEMINI_API_KEY") or "").strip())
+    roboflow_ready=bool((os.getenv("ROBOFLOW_API_KEY") or "").strip())
+    return jsonify(ok=True,service="E-Cycle AI 3.0",chat=groq_ready or gemini_ready,
+        ai_provider="groq" if groq_ready else ("gemini" if gemini_ready else None),
+        groq=groq_ready,gemini=gemini_ready,roboflow=roboflow_ready,
+        damage_detection=roboflow_ready,damage_models={
+            "general_surface":os.getenv("DAMAGE_MODEL_ID","yolo-ykz5j/4"),
+            "pcb_specific":os.getenv("PCB_DAMAGE_MODEL_ID","pcb-inspector-wwqtq/pcb-ryqxj-tsr64-6-yolo11n-t1")},
+        local_model=model_file.exists(),live_tracking=roboflow_ready)
+
+@app.get("/health/providers")
+def provider_health():
+    """On-demand provider-key check; deliberately not called by Render's frequent health probe."""
+    import requests
+    groq_key=(os.getenv("GROQ_API_KEY") or "").strip()
+    result={"groq_configured":bool(groq_key),"groq_key_valid":False,"groq_model":os.getenv("GROQ_MODEL","qwen/qwen3.8-27b"),
+            "groq_vision_model":os.getenv("GROQ_VISION_MODEL","qwen/qwen3.8-27b")}
+    if groq_key:
+        try:
+            response=requests.get("https://api.groq.com/openai/v1/models",
+                headers={"Authorization":"Bearer "+groq_key},timeout=(5,10))
+            result["groq_key_valid"]=response.status_code==200
+            result["groq_check"]="valid" if response.status_code==200 else ("rejected" if response.status_code in (401,403) else "temporarily_unavailable")
+            if response.status_code==200:
+                available={item.get("id") for item in response.json().get("data",[])}
+                result["groq_text_model_available"]=result["groq_model"] in available
+                result["groq_vision_model_available"]=result["groq_vision_model"] in available
+        except requests.RequestException:
+            result["groq_check"]="network_unavailable"
+    return jsonify(result)
 
 @app.get("/login")
 def login(): return render_template("auth.html",mode="login")
@@ -381,6 +411,108 @@ def roboflow_predictions(raw):
                       "box":[round(x-w/2,2),round(y-h/2,2),round(x+w/2,2),round(y+h/2,2)]})
     return items
 
+def roboflow_damage_review(image_path, predictions):
+    """Run defect YOLO on each detected e-waste crop; PCB crops also get a PCB-specific model."""
+    if not predictions:
+        return []
+    key=(os.getenv("ROBOFLOW_API_KEY") or "").strip()
+    if not key:
+        return [{"object":p.get("name","Electronic item"),"track_id":p.get("track_id"),
+                 "model_status":"not configured","summary":"Damage YOLO is not configured; visual AI review only.",
+                 "location":"Not model-localised"} for p in predictions[:20]]
+    try:
+        import cv2
+        frame=cv2.imread(image_path)
+        if frame is None:
+            raise RuntimeError("image decode failed")
+        height,width=frame.shape[:2]
+        global _ROBOFLOW_CLIENT
+        if _ROBOFLOW_CLIENT is None:
+            from inference_sdk import InferenceHTTPClient
+            _ROBOFLOW_CLIENT=InferenceHTTPClient(api_url="https://serverless.roboflow.com",api_key=key)
+    except Exception as exc:
+        app.logger.warning("Damage YOLO setup failed: %s",type(exc).__name__)
+        return [{"object":p.get("name","Electronic item"),"track_id":p.get("track_id"),
+                 "model_status":"unavailable","summary":"Damage YOLO could not start; visual AI review remains available.",
+                 "location":"Not model-localised"} for p in predictions[:20]]
+    generic_model=os.getenv("DAMAGE_MODEL_ID","yolo-ykz5j/4").strip()
+    pcb_model=os.getenv("PCB_DAMAGE_MODEL_ID","pcb-inspector-wwqtq/pcb-ryqxj-tsr64-6-yolo11n-t1").strip()
+    evidence=[]
+    for item in predictions[:20]:
+        category=str(item.get("category","")).lower()
+        if category and not ("e-waste" in category or "electronic" in category):
+            continue
+        box=item.get("box")
+        if not isinstance(box,(list,tuple)) or len(box)<4:
+            evidence.append({"object":item.get("name","Electronic item"),"track_id":item.get("track_id"),
+                "model_status":"no component box","summary":"The detector supplied no component bounding box, so a component-specific damage crop could not be made.",
+                "location":"Not model-localised"})
+            continue
+        try:
+            x1,y1,x2,y2=[float(v) for v in box[:4]]
+            if max(abs(x1),abs(y1),abs(x2),abs(y2))<=1.5:
+                x1*=width; x2*=width; y1*=height; y2*=height
+            x1,y1,x2,y2=int(max(0,x1)),int(max(0,y1)),int(min(width,x2)),int(min(height,y2))
+            if x2<=x1 or y2<=y1:
+                raise ValueError("invalid component box")
+            pad=max(8,int(max(x2-x1,y2-y1)*0.14))
+            left,top=max(0,x1-pad),max(0,y1-pad)
+            right,bottom=min(width,x2+pad),min(height,y2+pad)
+            crop=frame[top:bottom,left:right]
+            if crop.size==0:
+                raise ValueError("empty crop")
+            with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f:
+                crop_path=f.name
+            cv2.imwrite(crop_path,crop)
+            crop_h,crop_w=crop.shape[:2]
+            is_pcb=any(k in str(item.get("name","")).lower() for k in ("pcb","circuit","motherboard","board"))
+            model_jobs=[("general surface-damage YOLO",generic_model,True)]
+            if is_pcb:
+                model_jobs.append(("PCB-specific defect YOLO",pcb_model,False))
+            findings=[]
+            model_errors=[]
+            for model_label,model_id,filter_generic in model_jobs:
+                try:
+                    raw=_ROBOFLOW_CLIENT.infer(crop_path,model_id=model_id)
+                    for det in roboflow_predictions(raw):
+                        label=str(det.get("name","damage")).replace("_"," ").strip()
+                        if filter_generic and not re.search(r"crack|damage|hole|corrosion|burn|scratch|scrach|spall|peel|erosion|spot|surface",label,re.I):
+                            continue
+                        bx=det.get("box",[0,0,0,0])
+                        cx=((bx[0]+bx[2])/2)/max(1,crop_w)
+                        cy=((bx[1]+bx[3])/2)/max(1,crop_h)
+                        horiz="left" if cx<0.34 else ("right" if cx>0.66 else "centre")
+                        vert="upper" if cy<0.34 else ("lower" if cy>0.66 else "middle")
+                        findings.append({"label":label,"confidence":round(float(det.get("confidence",0))*100,1),
+                            "model":model_label,"location":vert+"-"+horiz+" part of component",
+                            "box":[round(bx[0]+left,1),round(bx[1]+top,1),round(bx[2]+left,1),round(bx[3]+top,1)]})
+                except Exception as model_exc:
+                    model_errors.append(model_label+" unavailable")
+                    app.logger.warning("Damage model inference failed (%s): %s",model_label,type(model_exc).__name__)
+            try:
+                os.unlink(crop_path)
+            except OSError:
+                pass
+            if findings:
+                summary="; ".join(f"{f['label']} ({f['confidence']}%) at {f['location']}" for f in findings[:12])
+                locations="; ".join(dict.fromkeys(f["location"] for f in findings))
+                status="experimental YOLO detections"
+            else:
+                summary="No target defect class detected by the damage YOLO models; this does NOT prove the component is undamaged."
+                locations="No damage box returned by the model."
+                status="models ran; no target defect detected" if not model_errors else "partial model availability"
+            if model_errors:
+                summary+=". "+"; ".join(model_errors)+"."
+            evidence.append({"object":item.get("name","Electronic item"),"track_id":item.get("track_id"),
+                "model_status":status,"summary":summary,"location":locations,
+                "findings":findings,"models":[x[0]+" ("+x[1]+")" for x in model_jobs]})
+        except Exception as exc:
+            evidence.append({"object":item.get("name","Electronic item"),"track_id":item.get("track_id"),
+                "model_status":"crop unavailable","summary":"A per-component damage crop could not be processed; visual AI review remains available.",
+                "location":"Not model-localised"})
+            app.logger.warning("Damage crop failed: %s",type(exc).__name__)
+    return evidence
+
 def assign_track_ids(items):
     # Keep tracking state isolated per signed-in account.
     uid=str(session.get("uid","anonymous"))
@@ -508,7 +640,7 @@ def track():
         try: os.unlink(path)
         except OSError: pass
 
-def fallback_component_report(predictions):
+def fallback_component_report(predictions, damage_evidence=None):
     """Transparent estimate-only report when multimodal visual AI is unavailable."""
     if not predictions:
         return "No detected object. Adjust the frame and retry."
@@ -531,11 +663,14 @@ def fallback_component_report(predictions):
         match=next((g for g in groups if any(k in name for k in g[0])),None)
         label,before,after=(match[1],match[2],match[3]) if match else (str(item.get("name","Electronic item")).title(),"₹100–₹10,000","₹0–₹2,000")
         confidence=round(float(item.get("confidence",0) or 0)*100)
+        evidence=(damage_evidence[n-1] if isinstance(damage_evidence,list) and len(damage_evidence)>=n else {})
+        damage_summary=evidence.get("summary","Damage model not run for this object.")
+        damage_location=evidence.get("location","Not model-localised.")
         reports.append(
             f"{n}. OBJECT: {label} (detector confidence {confidence}%).\n"
             "DESCRIPTION: Category inferred from detector label; this fallback is not a pixel-level damage model.\n"
-            "VISIBLE DAMAGE: Inspect the visible casing and board for cracks, burn marks, cuts, corrosion, swelling and missing parts; this detector-only fallback cannot confirm a damaged patch.\n"
-            "DAMAGE LOCATION: No patch localisation from the category detector; inspect casing, edges, connectors and board surfaces.\n"
+            f"VISIBLE DAMAGE: {damage_summary}\n"
+            f"DAMAGE LOCATION: {damage_location}\n"
             "VISUAL CONDITION: Not function-tested; treat as unverified.\n"
             "RECOVERY DECISION: Likely recyclable pending inspection; reusable only after functional and electrical-safety testing; not recoverable only after qualified inspection.\n"
             f"BEFORE DAMAGE VALUE: {before} (indicative intact-category estimate).\n"
@@ -543,7 +678,7 @@ def fallback_component_report(predictions):
     return "\n\n".join(reports)
 
 
-def component_review(image_path, predictions):
+def component_review(image_path, predictions, damage_evidence=None):
     """Multimodal Gemini visual review; no OpenAI calls."""
     if not (os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY") or "").strip(): return None
     with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
@@ -562,6 +697,8 @@ def component_review(image_path, predictions):
     "CONFIDENCE and WHAT TO CHECK NEXT. "
     "Never omit the two rupee estimates because exact model, weight, brand or material grade is unknown. Use a wider low-confidence category-average range instead. For tiny components use small-part category estimates. For non-electronic objects give a likely second-hand before/after estimate and mark e-waste recovery as not applicable in the decision field. "
     "Do not invent exact weight, purity, working status, hidden damage, exact brand/model or live buyer quotes. All values are probability-based indicative estimates, not live verified prices. State assumptions and that physical testing, actual weight, grade and current local Chennai/Tamil Nadu recycler rates may change them. If several objects are visible, do not combine their values into one total unless you also show each object's separate estimate.\n")
+    if damage_evidence:
+        prompt+="\nPer-object YOLO damage-model evidence from cropped component images (experimental; do not overstate): "+json.dumps(damage_evidence)[:6500]+". For each matching component, include these model findings and their component-relative region in VISIBLE DAMAGE and DAMAGE LOCATION. If the model found no target defect, state that no target defect was detected, not that the item is definitely undamaged.\n"
     contents=[{"role":"user","parts":[{"text":prompt},{"inline_data":{"mime_type":"image/jpeg","data":encoded}}]}]
     try:
         if (os.getenv("GROQ_API_KEY") or "").strip():
@@ -574,7 +711,7 @@ def component_review(image_path, predictions):
         return answer
     except Exception as exc:
         app.logger.warning("Visual AI providers unavailable; using YOLO category fallback: %s",type(exc).__name__)
-        return fallback_component_report(predictions)
+        return fallback_component_report(predictions,damage_evidence)
 
 
 @app.post("/api/live-review")
@@ -589,10 +726,12 @@ def live_review():
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f:
         request.files["image"].save(f.name); path=f.name
     try:
-        review=component_review(path,predictions[:20])
+        damage_evidence=roboflow_damage_review(path,predictions[:20])
+        review=component_review(path,predictions[:20],damage_evidence)
         if not review:
-            review = fallback_component_report(predictions)
-        return jsonify(review=review,review_type="Gemini visual review or YOLO category fallback; indicative estimates")
+            review = fallback_component_report(predictions,damage_evidence)
+        return jsonify(review=review,damage_evidence=damage_evidence,
+            review_type="Groq/Gemini visual review plus per-component Roboflow damage YOLO; indicative estimates")
     finally:
         try: os.unlink(path)
         except OSError: pass
@@ -633,16 +772,20 @@ def analyze():
                     cls=int(box.cls[0]); predictions.append({"name":model.names.get(cls,str(cls)),"confidence":round(float(box.conf[0]),3),"box":[round(float(x),3) for x in box.xyxy[0].tolist()]})
             notice="Visible-object model output only. Material and safety claims require verified evidence."
             save_scan("local-yolo",predictions,quality,notice)
-            components=component_review(path,predictions)
-            return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice,component_insights=components,recovery_value=None)
+            damage_evidence=roboflow_damage_review(path,predictions)
+            components=component_review(path,predictions,damage_evidence)
+            if not components: components=fallback_component_report(predictions,damage_evidence)
+            return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice,component_insights=components,damage_evidence=damage_evidence,recovery_value=None)
         key=os.getenv("ROBOFLOW_API_KEY")
         if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
         raw=roboflow_infer(path)
         preds=roboflow_predictions(raw)
         notice="Model predictions are not proof of material composition or safety."
         save_scan("roboflow",preds,quality,notice)
-        components=component_review(path,preds)
-        return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice=notice,component_insights=components,recovery_value=None)
+        damage_evidence=roboflow_damage_review(path,preds)
+        components=component_review(path,preds,damage_evidence)
+        if not components: components=fallback_component_report(preds,damage_evidence)
+        return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice=notice,component_insights=components,damage_evidence=damage_evidence,recovery_value=None)
     except Exception:
         return jsonify(error="Image analysis failed. Try a clearer, well-lit image."),500
     finally:
