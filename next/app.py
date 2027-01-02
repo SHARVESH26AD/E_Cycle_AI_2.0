@@ -827,14 +827,14 @@ def translate_report_values(report, language):
         "VISIBLE DAMAGE","DAMAGE LOCATION","VISUAL CONDITION","RECOVERY DECISION","WHAT TO CHECK NEXT",
         "CONFIDENCE","BATTERY TYPE","BEFORE DAMAGE VALUE","AFTER DAMAGE VALUE"}
     for i,line in enumerate(lines):
-        m=re.match(r"^(\\s*(?:\\d+\\.\\s*)?)([A-Z][A-Z /()_-]+):\\s*(.*)$",line)
+        m=re.match(r"^(\s*(?:\d+\.\s*)?)([A-Z][A-Z /()_-]+):\s*(.*)$",line)
         if m and m.group(2).strip() in translatable and m.group(3).strip():
             positions.append((i,m.group(1),m.group(2).strip()))
             values.append(m.group(3).strip())
     try:
         import requests
         if values:
-            source_text="\\n".join(values)
+            source_text="\n".join(values)
         elif str(report).upper().startswith("NO E-WASTE DETECTED:"):
             source_text=str(report).split(":",1)[1].strip()
         else:
@@ -845,13 +845,13 @@ def translate_report_values(report, language):
         translated="".join(part[0] for part in response.json()[0] if part and part[0])
         if not values:
             return ("NO E-WASTE DETECTED: "+translated.strip()) if translated.strip() else report
-        translated_values=translated.split("\\n")
+        translated_values=translated.split("\n")
         if len(translated_values)!=len(values):
             app.logger.warning("Inspection translation line count mismatch; keeping source report.")
             return report
         for (index,prefix,key),value in zip(positions,translated_values):
             lines[index]=prefix+key+": "+value.strip()
-        return "\\n".join(lines)
+        return "\n".join(lines)
     except Exception as exc:
         app.logger.warning("Inspection translation unavailable: %s",type(exc).__name__)
         return report
