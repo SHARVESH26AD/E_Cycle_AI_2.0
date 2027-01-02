@@ -92,7 +92,7 @@ function browserSpeak(text){
  if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined')return false;
  const u=new SpeechSynthesisUtterance(text);u.lang=speechLocale(selectedSpeechLanguage(text));u.rate=1.0;
  const voices=window.speechSynthesis.getVoices(),wanted=u.lang.toLowerCase(),base=wanted.split('-')[0],v=voices.find(x=>x.lang.toLowerCase()===wanted)||voices.find(x=>x.lang.toLowerCase().startsWith(base));
- if(v)u.voice=v;u.onstart=()=>setRobot(text,true);u.onend=()=>setRobot('E BOT · English voice reply complete');
+ if(v)u.voice=v;u.onstart=()=>setRobot(text,true);u.onend=()=>setRobot('E BOT · Voice reply complete');
  window.speechSynthesis.resume();window.speechSynthesis.speak(u);return true;
 }
 function detectTextLanguage(text){const s=String(text||'');if(/[\u0B80-\u0BFF]/.test(s))return 'தமிழ்';if(/[\u0900-\u097F]/.test(s))return 'हिन्दी';if(/[\u0C00-\u0C7F]/.test(s))return 'తెలుగు';if(/[\u0C80-\u0CFF]/.test(s))return 'ಕನ್ನಡ';if(/[\u0D00-\u0D7F]/.test(s))return 'മലയാളം';if(/[\u0980-\u09FF]/.test(s))return 'বাংলা';if(/[\u0600-\u06FF]/.test(s))return 'العربية';if(/[\u3040-\u30FF\u4E00-\u9FFF]/.test(s))return /[\u3040-\u30FF]/.test(s)?'日本語':'中文';return 'English'}
