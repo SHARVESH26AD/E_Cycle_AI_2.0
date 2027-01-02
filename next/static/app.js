@@ -61,7 +61,7 @@ function renderResult(d){
  const predictions=Array.isArray(d.predictions)?d.predictions:[];
  const raw=String(d.component_insights||localYoloValueFallback(predictions));
  const chunks=raw.split(/(?=\n?\s*\d+\.\s*(?:OBJECT:|MOST LIKELY OBJECT))/i).filter(x=>x.trim());
- const field=(root,label,value,kind='')=>{const box=document.createElement('div');box.className='inspection-field '+kind;const k=document.createElement('small'),v=document.createElement('strong');k.textContent=label;v.textContent=value;box.append(k,v)};
+ const field=(root,label,value,kind='')=>{const box=document.createElement('div');box.className='inspection-field '+kind;const k=document.createElement('small'),v=document.createElement('strong');k.textContent=label;v.textContent=value;box.append(k,v);root.append(box)};
  const read=(chunk,re,fallback)=>{const m=chunk.match(re);return m&&m[1]?m[1].trim().replace(/[.]+$/,''):fallback};
  host.append(Object.assign(document.createElement('b'),{textContent:'E-WASTE INSPECTION'}));
  const draw=(p,i,parent)=>{
