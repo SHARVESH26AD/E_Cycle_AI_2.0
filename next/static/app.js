@@ -61,7 +61,7 @@ function renderResult(d){
  const predictions=Array.isArray(d.predictions)?d.predictions:[];
  const general=Array.isArray(d.general_predictions)?d.general_predictions:[];
  const raw=String(d.component_insights||localYoloValueFallback(predictions));
- const chunks=raw.split(/(?=\\n?\\s*\\d+\\.\\s*(?:OBJECT:|MOST LIKELY OBJECT))/i).filter(x=>x.trim());
+ const chunks=raw.split(/(?=\n?\s*\d+\.\s*(?:OBJECT:|MOST LIKELY OBJECT))/i).filter(x=>x.trim());
  const lang=$('inspectionLanguage')?.value||'English';
  const labels={
   'தமிழ்':{'WHAT IT IS':'இது என்ன','DAMAGE & LOCATION':'சேதம் மற்றும் இடம்','RECOVERY':'மீட்பு முடிவு','BEFORE DAMAGE VALUE':'சேதத்திற்கு முன் மதிப்பு','AFTER DAMAGE VALUE':'சேதத்திற்குப் பின் மதிப்பு','DAMAGE MODEL(S)':'சேத மாதிரி','BATTERY TYPE':'மின்கல வகை','GENERAL OBJECT':'பொதுவான பொருள்','NOT E-WASTE':'மின்னணுக் கழிவு அல்ல','RESULT':'முடிவு','CONFIDENCE':'நம்பகத்தன்மை'},
@@ -77,16 +77,16 @@ function renderResult(d){
  const draw=(p,i,parent)=>{
   const chunk=chunks[i]||raw,card=document.createElement('article');card.className='inspection-card';
   const top=document.createElement('div');top.className='inspection-card-head';
-  const h=document.createElement('h3');h.textContent=read(chunk,/(?:MOST LIKELY OBJECT(?:\\s*[/]\\s*CATEGORY)?|OBJECT|CATEGORY)\\s*[:—-]\\s*([^\\n]+)/i,p.name||'Electronic component').split(/[;|]/)[0];
+  const h=document.createElement('h3');h.textContent=read(chunk,/(?:MOST LIKELY OBJECT(?:\s*[/]\s*CATEGORY)?|OBJECT|CATEGORY)\s*[:—-]\s*([^\n]+)/i,p.name||'Electronic component').split(/[;|]/)[0];
   const conf=document.createElement('span');conf.className='inspection-confidence';conf.textContent=(Number(p.confidence||0)*100).toFixed(0)+'% match';top.append(h,conf);card.append(top);
   const grid=document.createElement('div');grid.className='inspection-fields';
-  field(grid,'WHAT IT IS',read(chunk,/(?:VISIBLE DESCRIPTION|DESCRIPTION)\\s*[:—-]\\s*([^\\n]+)/i,'Electronic component identified by specialist YOLO.'));
-  const damage=read(chunk,/(?:VISIBLE DAMAGE|DAMAGE OBSERVED|DAMAGE)\\s*[:—-]\\s*([^\\n]+)/i,'No damage patch confirmed by the model.');
-  const location=read(chunk,/(?:DAMAGE LOCATION|LOCATION OF DAMAGE|DAMAGED AREA)\\s*[:—-]\\s*([^\\n]+)/i,'No damage region isolated.');
+  field(grid,'WHAT IT IS',read(chunk,/(?:VISIBLE DESCRIPTION|DESCRIPTION)\s*[:—-]\s*([^\n]+)/i,'Electronic component identified by specialist YOLO.'));
+  const damage=read(chunk,/(?:VISIBLE DAMAGE|DAMAGE OBSERVED|DAMAGE)\s*[:—-]\s*([^\n]+)/i,'No damage patch confirmed by the model.');
+  const location=read(chunk,/(?:DAMAGE LOCATION|LOCATION OF DAMAGE|DAMAGED AREA)\s*[:—-]\s*([^\n]+)/i,'No damage region isolated.');
   field(grid,'DAMAGE & LOCATION',damage+' · '+location);
-  field(grid,'RECOVERY',read(chunk,/(?:CONDITION \\/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\\s*[:—-]\\s*([^\\n]+)/i,'Recyclable pending physical and safety inspection.'));
-  field(grid,'BEFORE DAMAGE VALUE',read(chunk,/(?:BEFORE DAMAGE VALUE|ORIGINAL\\/NEW REPLACEMENT VALUE IN INDIA|NEW \\/ REPLACEMENT INDICATIVE VALUE|BEFORE VALUE)\\s*[:—-]\\s*([^\\n]+)/i,'Indicative estimate unavailable'),'price');
-  field(grid,'AFTER DAMAGE VALUE',read(chunk,/(?:AFTER DAMAGE VALUE|CURRENT CONDITION-ADJUSTED RESALE VALUE|CONDITION-ADJUSTED RESALE INDICATIVE RANGE|AFTER VALUE|RECOVERY VALUE)\\s*[:—-]\\s*([^\\n]+)/i,'Indicative estimate unavailable'),'price');
+  field(grid,'RECOVERY',read(chunk,/(?:CONDITION \/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\s*[:—-]\s*([^\n]+)/i,'Recyclable pending physical and safety inspection.'));
+  field(grid,'BEFORE DAMAGE VALUE',read(chunk,/(?:BEFORE DAMAGE VALUE|ORIGINAL\/NEW REPLACEMENT VALUE IN INDIA|NEW \/ REPLACEMENT INDICATIVE VALUE|BEFORE VALUE)\s*[:—-]\s*([^\n]+)/i,'Indicative estimate unavailable'),'price');
+  field(grid,'AFTER DAMAGE VALUE',read(chunk,/(?:AFTER DAMAGE VALUE|CURRENT CONDITION-ADJUSTED RESALE VALUE|CONDITION-ADJUSTED RESALE INDICATIVE RANGE|AFTER VALUE|RECOVERY VALUE)\s*[:—-]\s*([^\n]+)/i,'Indicative estimate unavailable'),'price');
   const evidence=Array.isArray(d.damage_evidence)?d.damage_evidence[i]:null;
   if(evidence){field(grid,'DAMAGE MODEL(S)',Array.isArray(evidence.models)?evidence.models.map(x=>String(x).split(' (')[0]).join(' · '):String(evidence.model_status||'Checked'));if(evidence.battery_type)field(grid,'BATTERY TYPE',String(evidence.battery_type)+' · '+String(evidence.battery_type_confidence||'')+'% match')}
   card.append(grid);const meta=document.createElement('p');meta.className='inspection-meta';meta.textContent='Track '+(p.track_id??'—')+' · Indicative ₹ values, not a buyer quote.';card.append(meta);parent.append(card);
