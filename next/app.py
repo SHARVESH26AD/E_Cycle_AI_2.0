@@ -196,6 +196,22 @@ def speak_audio():
     speech_text=re.sub(r"\s+"," ",speech_text).strip()
     if not speech_text:
         return jsonify(error="No readable speech text after formatting cleanup."),400
+    # Prefer Google's HTTPS TTS endpoint through gTTS: Render blocks the Edge TTS
+    # WebSocket handshake in this deployment, which caused browser English-voice fallback.
+    speech_codes={"English":"en","தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml",
+                  "বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
+    try:
+        from io import BytesIO
+        from gtts import gTTS
+        audio_buffer=BytesIO()
+        gTTS(text=speech_text,lang=speech_codes.get(lang,"en"),slow=False).write_to_fp(audio_buffer)
+        audio=audio_buffer.getvalue()
+        if audio:
+            return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store","X-Speech-Language":lang,"X-Speech-Engine":"gTTS"})
+        raise RuntimeError("Google TTS returned an empty audio stream")
+    except Exception as google_tts_exc:
+        app.logger.warning("Google HTTPS TTS failed: %s",type(google_tts_exc).__name__)
+    # Secondary provider fallback, retained in case WebSocket egress is permitted.
     try:
         import asyncio, edge_tts
         async def synth():
@@ -205,10 +221,10 @@ def speak_audio():
             return b"".join(chunks)
         audio=asyncio.run(synth())
         if not audio: raise RuntimeError("No audio returned")
-        return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store","X-Speech-Language":lang})
-    except Exception as exc:
-        app.logger.warning("Edge TTS failed: %s",type(exc).__name__)
-        return jsonify(error="Cloud speech is unavailable. The translated text can be spoken by a matching browser voice.",fallback="browser",speech_text=speech_text,language=lang),503
+        return Response(audio,mimetype="audio/mpeg",headers={"Cache-Control":"no-store","X-Speech-Language":lang,"X-Speech-Engine":"EdgeTTS"})
+    except Exception as edge_exc:
+        app.logger.warning("All cloud TTS engines failed: Google=%s Edge=%s",type(google_tts_exc).__name__,type(edge_exc).__name__)
+        return jsonify(error="The selected-language cloud voice is temporarily unavailable. No English voice will be substituted.",fallback="unavailable",language=lang),503
 
 def response_output_text(payload):
     if isinstance(payload,dict) and isinstance(payload.get("output_text"),str):
