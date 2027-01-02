@@ -178,6 +178,21 @@ function renderResult(d){
   '中文':{'WHAT IT IS':'物品识别','DAMAGE & LOCATION':'损坏及位置','RECOVERY':'回收决定','BEFORE DAMAGE VALUE':'损坏前价值','AFTER DAMAGE VALUE':'损坏后价值','DAMAGE MODEL(S)':'损坏检测模型','BATTERY TYPE':'电池类型','GENERAL OBJECT':'普通物体','NOT E-WASTE':'不是电子废弃物','RESULT':'结果','CONFIDENCE':'置信度'},
   '日本語':{'WHAT IT IS':'対象物','DAMAGE & LOCATION':'損傷と場所','RECOVERY':'回収判定','BEFORE DAMAGE VALUE':'損傷前の価値','AFTER DAMAGE VALUE':'損傷後の価値','DAMAGE MODEL(S)':'損傷検出モデル','BATTERY TYPE':'バッテリーの種類','GENERAL OBJECT':'一般物体','NOT E-WASTE':'電子廃棄物ではありません','RESULT':'結果','CONFIDENCE':'信頼度'}
  };
+ const extraLabels={
+  'தமிழ்':{'MATERIAL INTELLIGENCE':'பொருள் நுண்ணறிவு','ESTIMATED WEIGHT':'மதிப்பிடப்பட்ட எடை','RECOMMENDED ACTION':'பரிந்துரைக்கப்பட்ட செயல்'},
+  'हिन्दी':{'MATERIAL INTELLIGENCE':'सामग्री जानकारी','ESTIMATED WEIGHT':'अनुमानित वजन','RECOMMENDED ACTION':'अनुशंसित कार्रवाई'},
+  'తెలుగు':{'MATERIAL INTELLIGENCE':'పదార్థ సమాచారం','ESTIMATED WEIGHT':'అంచనా బరువు','RECOMMENDED ACTION':'సిఫార్సు చేసిన చర్య'},
+  'ಕನ್ನಡ':{'MATERIAL INTELLIGENCE':'ವಸ್ತು ಮಾಹಿತಿ','ESTIMATED WEIGHT':'ಅಂದಾಜು ತೂಕ','RECOMMENDED ACTION':'ಶಿಫಾರಸು ಮಾಡಿದ ಕ್ರಮ'},
+  'മലയാളം':{'MATERIAL INTELLIGENCE':'മെറ്റീരിയൽ വിവരം','ESTIMATED WEIGHT':'കണക്കാക്കിയ ഭാരം','RECOMMENDED ACTION':'ശുപാർശ ചെയ്യുന്ന നടപടി'},
+  'বাংলা':{'MATERIAL INTELLIGENCE':'উপাদানের তথ্য','ESTIMATED WEIGHT':'আনুমানিক ওজন','RECOMMENDED ACTION':'প্রস্তাবিত পদক্ষেপ'},
+  'मराठी':{'MATERIAL INTELLIGENCE':'साहित्य माहिती','ESTIMATED WEIGHT':'अंदाजे वजन','RECOMMENDED ACTION':'सुचवलेली कृती'},
+  'Español':{'MATERIAL INTELLIGENCE':'INTELIGENCIA DE MATERIALES','ESTIMATED WEIGHT':'PESO ESTIMADO','RECOMMENDED ACTION':'ACCIÓN RECOMENDADA'},
+  'Français':{'MATERIAL INTELLIGENCE':'INFORMATIONS SUR LES MATÉRIAUX','ESTIMATED WEIGHT':'POIDS ESTIMÉ','RECOMMENDED ACTION':'ACTION RECOMMANDÉE'},
+  'العربية':{'MATERIAL INTELLIGENCE':'معلومات المواد','ESTIMATED WEIGHT':'الوزن التقديري','RECOMMENDED ACTION':'الإجراء الموصى به'},
+  '中文':{'MATERIAL INTELLIGENCE':'材料信息','ESTIMATED WEIGHT':'估计重量','RECOMMENDED ACTION':'建议操作'},
+  '日本語':{'MATERIAL INTELLIGENCE':'素材情報','ESTIMATED WEIGHT':'推定重量','RECOMMENDED ACTION':'推奨される対応'}
+ };
+ Object.entries(extraLabels).forEach(([language,values])=>Object.assign(labels[language]||(labels[language]={}),values));
  const tr=k=>(labels[lang]&&labels[lang][k])||k;
  const generalMessage={
   'தமிழ்':'இது மின்னணுக் கழிவு அல்ல. விலை அல்லது சேத மதிப்பீடு வழங்கப்படாது.',
@@ -217,10 +232,14 @@ function renderResult(d){
   const conf=document.createElement('span');conf.className='inspection-confidence';conf.textContent=(Number(p.confidence||0)*100).toFixed(0)+'% match';top.append(h,conf);card.append(top);
   const grid=document.createElement('div');grid.className='inspection-fields';
   field(grid,'WHAT IT IS',read(chunk,/(?:VISIBLE DESCRIPTION|DESCRIPTION)\s*[:—-]\s*([^\n]+)/i,'Electronic component identified by specialist YOLO.'));
+  field(grid,'MATERIAL INTELLIGENCE',p.material_type||read(chunk,/(?:MATERIAL INTELLIGENCE|LIKELY MATERIALS)\s*[:—-]\s*([^\n]+)/i,'Mixed electronic materials; exact composition is not verified by a camera.'));
+  const weightRange=Array.isArray(p.estimated_weight_kg_range)?p.estimated_weight_kg_range:null;
+  if(weightRange)field(grid,'ESTIMATED WEIGHT',weightRange[0]+'–'+weightRange[1]+' kg · category estimate');
   const damage=read(chunk,/(?:VISIBLE DAMAGE|DAMAGE OBSERVED|DAMAGE)\s*[:—-]\s*([^\n]+)/i,'No visible damage confirmed in this image; a close-up check is recommended.');
   const location=read(chunk,/(?:DAMAGE LOCATION|LOCATION OF DAMAGE|DAMAGED AREA)\s*[:—-]\s*([^\n]+)/i,'No damaged pixel region identified in this frame.');
   field(grid,'DAMAGE & LOCATION',damage+' · '+location);
-  field(grid,'RECOVERY',read(chunk,/(?:CONDITION \/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\s*[:—-]\s*([^\n]+)/i,'Recyclable pending physical and safety inspection.'));
+  field(grid,'RECOVERY',p.recovery_decision||read(chunk,/(?:CONDITION \/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\s*[:—-]\s*([^\n]+)/i,'Recyclable pending physical and safety inspection.'));
+  if(p.recommended_action)field(grid,'RECOMMENDED ACTION',p.recommended_action);
   field(grid,'BEFORE DAMAGE VALUE',read(chunk,/(?:BEFORE DAMAGE VALUE|ORIGINAL\/NEW REPLACEMENT VALUE IN INDIA|NEW \/ REPLACEMENT INDICATIVE VALUE|BEFORE VALUE)\s*[:—-]\s*([^\n]+)/i,'Indicative estimate unavailable'),'price');
   field(grid,'AFTER DAMAGE VALUE',read(chunk,/(?:AFTER DAMAGE VALUE|CURRENT CONDITION-ADJUSTED RESALE VALUE|CONDITION-ADJUSTED RESALE INDICATIVE RANGE|AFTER VALUE|RECOVERY VALUE)\s*[:—-]\s*([^\n]+)/i,'Indicative estimate unavailable'),'price');
   const evidence=Array.isArray(d.damage_evidence)?d.damage_evidence[i]:null;
