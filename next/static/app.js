@@ -1,8 +1,87 @@
 const $=id=>document.getElementById(id);let stream=null,recorder=null,chunks=[],lastDetection=null,lastCameraImage=null,selectedImage=null,speakReplies=true,recognition=null;const history=(()=>{try{return JSON.parse(localStorage.getItem('ecycle-chat-history')||'[]')}catch(e){return []}})();
-function go(view){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id==='view-'+view));document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===view));window.scrollTo({top:0,behavior:'smooth'});if(view==='history')loadScanHistory();if(view==='analytics')loadAnalytics()}
-document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>go(b.dataset.view)));document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
-async function loadScanHistory(){const host=$('historyList');host.innerHTML='';try{const r=await fetch('/api/history');const d=await r.json();if(!r.ok)throw new Error('History is unavailable');if(!d.items.length){const p=document.createElement('p');p.className='muted';p.textContent='No saved scans yet. Analyse an image to start your history.';host.append(p);return}d.items.forEach(item=>{const card=document.createElement('article');card.className='history-card';const head=document.createElement('div');head.className='history-card-head';const title=document.createElement('b');title.textContent=item.predictions.map(x=>x.name).join(', ')||'No detections';const date=document.createElement('small');date.textContent=item.created_at+' · '+item.provider;head.append(title,date);const detail=document.createElement('p');detail.textContent=item.predictions.map(x=>x.name+' ('+(x.confidence*100).toFixed(1)+'%)').join(' · ')||'The model returned no objects.';card.append(head,detail);host.append(card)})}catch(e){const p=document.createElement('p');p.className='muted';p.textContent=e.message;host.append(p)}}
-async function loadAnalytics(){const host=$('analyticsContent');host.innerHTML='';try{const r=await fetch('/api/analytics');const d=await r.json();if(!r.ok)throw new Error('Analytics unavailable');const stats=[['Saved scans',d.scans],['Model detections',d.detections],['Recognised labels',d.classes.length]];stats.forEach(([label,value])=>{const card=document.createElement('div');card.className='panel metric-card';const small=document.createElement('small');small.textContent=label;const strong=document.createElement('b');strong.textContent=value;card.append(small,strong);host.append(card)});const panel=document.createElement('section');panel.className='panel analytics-bars';const title=document.createElement('h3');title.textContent='Detections by model label';panel.append(title);if(!d.classes.length){const p=document.createElement('p');p.className='muted';p.textContent='No saved detections yet. This chart will populate from your real scan results.';panel.append(p)}else{const max=Math.max(...d.classes.map(x=>x.count));d.classes.forEach(item=>{const row=document.createElement('div');row.className='bar-row';const label=document.createElement('span');label.textContent=item.name;const track=document.createElement('div');track.className='bar-track';const fill=document.createElement('i');fill.style.width=(item.count/max*100)+'%';track.append(fill);const count=document.createElement('b');count.textContent=item.count;row.append(label,track,count);panel.append(row)})}host.append(panel)}catch(e){const p=document.createElement('p');p.className='muted';p.textContent=e.message;host.append(p)}}
+function go(view){
+ document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id==='view-'+view));
+ document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===view));
+ closeMobileMenu();window.scrollTo({top:0,behavior:'smooth'});
+ if(view==='history')loadScanHistory();if(view==='analytics')loadAnalytics();if(view==='locator')openLocator();
+}
+function openMobileMenu(){
+ const menu=$('mobileMenu'),sidebar=document.querySelector('.sidebar'),backdrop=$('menuBackdrop');
+ if(!sidebar||!menu||window.innerWidth>760)return;
+ sidebar.classList.add('open');backdrop.hidden=false;menu.setAttribute('aria-expanded','true');document.body.classList.add('menu-open');
+}
+function closeMobileMenu(){
+ const sidebar=document.querySelector('.sidebar'),backdrop=$('menuBackdrop'),menu=$('mobileMenu');
+ if(sidebar)sidebar.classList.remove('open');if(backdrop)backdrop.hidden=true;
+ if(menu)menu.setAttribute('aria-expanded','false');document.body.classList.remove('menu-open');
+}
+$('mobileMenu')?.addEventListener('click',()=>document.querySelector('.sidebar')?.classList.contains('open')?closeMobileMenu():openMobileMenu());
+$('menuBackdrop')?.addEventListener('click',closeMobileMenu);
+document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>go(b.dataset.view)));
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
+
+function makeHistoryPie(items){
+ const counts={};(items||[]).forEach(scan=>(scan.predictions||[]).forEach(p=>{const name=p.product_group||p.name||'Other';counts[name]=(counts[name]||0)+1}));
+ const entries=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,6),total=entries.reduce((sum,x)=>sum+x[1],0);
+ const wrap=document.createElement('section');wrap.className='history-pie-panel panel';
+ const title=document.createElement('h3');title.textContent='Today’s scan mix';wrap.append(title);
+ if(!total){const p=document.createElement('p');p.className='muted';p.textContent='The product distribution chart will appear after your first scan today.';wrap.append(p);return wrap}
+ let cursor=0;const palette=['#52d9d1','#5d9cff','#9b8cff','#f0b85c','#63c78a','#e783a5'];
+ const stops=entries.map(([name,n],i)=>{const start=cursor;cursor+=n/total*100;return palette[i]+' '+start+'% '+cursor+'%'});
+ const chart=document.createElement('div');chart.className='history-pie';chart.style.background='conic-gradient('+stops.join(',')+')';
+ const centre=document.createElement('div');centre.className='pie-centre';const strong=document.createElement('b');strong.textContent=String(total);const small=document.createElement('small');small.textContent='ITEMS';centre.append(strong,small);chart.append(centre);wrap.append(chart);
+ const legend=document.createElement('div');legend.className='pie-legend';
+ entries.forEach(([name,n],i)=>{const row=document.createElement('div');row.className='pie-legend-row';const dot=document.createElement('i');dot.style.background=palette[i];const label=document.createElement('span');label.textContent=name;const count=document.createElement('b');count.textContent=String(n)+' · '+Math.round(n/total*100)+'%';row.append(dot,label,count);legend.append(row)});wrap.append(legend);return wrap;
+}
+async function loadScanHistory(){
+ const host=$('historyList');host.innerHTML='';
+ try{
+  const r=await fetch('/api/history');const d=await r.json();if(!r.ok)throw new Error(d.error||'History is unavailable');
+  host.append(makeHistoryPie(d.items||[]));
+  if(!d.items||!d.items.length){const p=document.createElement('p');p.className='muted';p.textContent='No saved scans today. Run an inspection to populate your daily history.';host.append(p);return}
+  d.items.forEach(scan=>(scan.predictions||[]).forEach(item=>{
+   const card=document.createElement('article');card.className='history-card';
+   const head=document.createElement('div');head.className='history-card-head';
+   const title=document.createElement('b');title.textContent=item.name||item.product_group||'E-waste item';
+   const date=document.createElement('small');date.textContent=scan.time||scan.created_at||'';head.append(title,date);
+   const details=document.createElement('div');details.className='history-item-details';
+   const wr=item.estimated_weight_kg_range||[0.1,0.5];
+   const facts=[['CATEGORY',item.product_group||'Other e-waste'],['MATERIAL INTELLIGENCE',item.material_type||'Mixed electronic materials; not lab verified'],['YOLO CONFIDENCE',Math.round(Number(item.confidence||0)*100)+'%'],['ESTIMATED WEIGHT',wr[0]+'–'+wr[1]+' kg'],['RECOVERY',item.recovery_decision||'Recyclable · pending checks']];
+   facts.forEach(([k,v])=>{const box=document.createElement('div');box.className='history-fact';const label=document.createElement('small');label.textContent=k;const val=document.createElement('b');val.textContent=v;box.append(label,val);details.append(box)});
+   const action=document.createElement('p');action.className='history-action';action.textContent='RECOMMENDED ACTION · '+(item.recommended_action||'Keep dry and route to an authorised e-waste recycler.');
+   card.append(head,details,action);host.append(card);
+  }));
+ }catch(e){const p=document.createElement('p');p.className='muted';p.textContent=e.message;host.append(p)}
+}
+async function loadAnalytics(){
+ const host=$('analyticsContent');host.innerHTML='';
+ try{
+  const r=await fetch('/api/analytics');const d=await r.json();if(!r.ok)throw new Error(d.error||'Analytics unavailable');
+  const wr=d.weight_kg_range||[0,0],vr=d.rupees_saved_range||[0,0];
+  const cards=[['TOTAL SCANS',d.total_scans??d.scans??0,'saved inspections'],
+   ['TOTAL PRODUCTS IDENTIFIED',d.total_products??d.detections??0,'e-waste items'],
+   ['ESTIMATED E-WASTE WEIGHT',wr[0]+'–'+wr[1]+' kg','category-average estimate'],
+   ['ESTIMATED RECOVERY VALUE','₹'+Number(vr[0]).toLocaleString('en-IN')+'–₹'+Number(vr[1]).toLocaleString('en-IN'),'indicative material recovery value']];
+  cards.forEach(([name,value,note])=>{const card=document.createElement('article');card.className='panel metric-card';const small=document.createElement('small');small.textContent=name;const strong=document.createElement('b');strong.textContent=value;const p=document.createElement('p');p.textContent=note;card.append(small,strong,p);host.append(card)});
+  const summary=document.createElement('section');summary.className='panel analytics-summary';
+  const h=document.createElement('h3');h.textContent='Recovery snapshot · today';summary.append(h);
+  const chips=document.createElement('div');chips.className='recovery-chips';
+  [['RECYCLABLE',d.recyclable||0,'#5fcba3'],['NOT RECOVERABLE',d.not_recoverable||0,'#e79b75']].forEach(([name,n,color])=>{const item=document.createElement('div');item.className='recovery-chip';item.style.setProperty('--chip',color);const b=document.createElement('b');b.textContent=n;const small=document.createElement('small');small.textContent=name;item.append(b,small);chips.append(item)});summary.append(chips);
+  const note=document.createElement('p');note.className='analytics-note';note.textContent='Material, mass and recovery figures are category-based estimates from YOLO labels—not measured weight, laboratory composition tests or confirmed cash savings. “Not recoverable” is reserved for visually explicit destruction; other items remain recyclable pending checks.';summary.append(note);host.append(summary);
+  const chart=document.createElement('section');chart.className='panel product-chart';
+  const title=document.createElement('h3');title.textContent='Products identified by category';const sub=document.createElement('p');sub.textContent='X-axis · product type     Y-axis · number of devices / components';chart.append(title,sub);
+  const bars=Array.isArray(d.product_bars)?d.product_bars:[];const max=Math.max(1,...bars.map(x=>Number(x.count)||0));
+  const stage=document.createElement('div');stage.className='bar-chart-stage';
+  const y=document.createElement('div');y.className='bar-y-axis';[max,Math.ceil(max*.75),Math.ceil(max*.5),Math.ceil(max*.25),0].forEach(n=>{const t=document.createElement('span');t.textContent=n;y.append(t)});
+  const plot=document.createElement('div');plot.className='bar-plot';
+  bars.forEach((item,index)=>{const col=document.createElement('div');col.className='bar-column';const num=document.createElement('b');num.textContent=item.count;const bar=document.createElement('i');bar.style.height=Math.max(item.count?4:1,Number(item.count||0)/max*100)+'%';bar.style.setProperty('--bar-index',index);const label=document.createElement('small');label.textContent=item.name;col.append(num,bar,label);plot.append(col)});
+  stage.append(y,plot);chart.append(stage);host.append(chart);
+  const material=document.createElement('section');material.className='panel material-summary';const mh=document.createElement('h3');mh.textContent='E-Cycle material intelligence';const mp=document.createElement('p');mp.textContent='Likely material families inferred from the detected product category. A normal camera cannot verify alloy, purity or chemistry.';material.append(mh,mp);
+  if(!(d.materials||[]).length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No material categories detected today.';material.append(empty)}
+  else{const grid=document.createElement('div');grid.className='material-tags';d.materials.forEach(x=>{const tag=document.createElement('div');tag.className='material-tag';const name=document.createElement('b');name.textContent=x.name;const count=document.createElement('small');count.textContent=x.count+' item'+(x.count===1?'':'s');tag.append(name,count);grid.append(tag)});material.append(grid)}
+  host.append(material);
+ }catch(e){const p=document.createElement('p');p.className='muted';p.textContent=e.message;host.append(p)}
+}
 function scaledCanvas(source,maxSide=1200){const scale=Math.min(1,maxSide/Math.max(source.videoWidth||source.width,source.videoHeight||source.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round((source.videoWidth||source.width)*scale));c.height=Math.max(1,Math.round((source.videoHeight||source.height)*scale));c.getContext('2d').drawImage(source,0,0,c.width,c.height);return c}
 function addMessage(role,text){const welcome=document.querySelector('.welcome');if(welcome)welcome.remove();const el=document.createElement('div');el.className='message '+role;el.textContent=text;$('messages').appendChild(el);$('messages').scrollTop=$('messages').scrollHeight;return el}
 history.slice(-30).forEach(item=>{if(item&&['user','assistant'].includes(item.role)&&typeof item.content==='string')addMessage(item.role,item.content)});
