@@ -699,6 +699,27 @@ def fallback_component_report(predictions, damage_evidence=None):
     return "\n\n".join(reports)
 
 
+def sanitize_ewaste_review(review):
+    """Remove any AI-generated non-electronic item reports before the UI can show prices."""
+    value=str(review or "").strip()
+    if not value:
+        return "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+    if value.upper().startswith("NO E-WASTE DETECTED"):
+        return value
+    blocks=re.split(r"(?=\n?\s*\d+\.\s*(?:MOST LIKELY OBJECT|OBJECT|CATEGORY))",value,flags=re.I)
+    kept=[]
+    for block in blocks:
+        if not block.strip():
+            continue
+        match=re.search(r"(?:MOST LIKELY OBJECT(?:\s*/\s*CATEGORY)?|OBJECT|CATEGORY)\s*[:—-]\s*([^\n]+)",block,re.I)
+        if match and canonical_ewaste_label(match.group(1).split(";")[0].split("|")[0].strip()):
+            kept.append(block.strip())
+        elif not match and canonical_ewaste_label(block[:100]):
+            kept.append(block.strip())
+    if kept:
+        return "\n\n".join(kept)
+    return "NO E-WASTE DETECTED: No electronic item was confidently identified. No non-electronic item was priced."
+
 def component_review(image_path, predictions, damage_evidence=None):
     """Multimodal Gemini visual review; no OpenAI calls."""
     if not (os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY") or "").strip(): return None
@@ -728,11 +749,11 @@ def component_review(image_path, predictions, damage_evidence=None):
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
                 answer,model=groq_generate(contents,"You are E BOT's fast e-waste visual inspection specialist. Return concise labelled key-value fields.",1400)
-                return answer
+                return sanitize_ewaste_review(answer)
             except Exception as groq_exc:
                 app.logger.warning("Fast backup visual AI unavailable: %s",type(groq_exc).__name__)
         answer,model=gemini_generate(contents,"You are E BOT's careful e-waste visual inspection specialist. Return concise labelled key-value fields.",1400)
-        return answer
+        return sanitize_ewaste_review(answer)
     except Exception as exc:
         app.logger.warning("Visual AI providers unavailable; using YOLO category fallback: %s",type(exc).__name__)
         return fallback_component_report(predictions,damage_evidence)
