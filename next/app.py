@@ -496,6 +496,9 @@ def chat():
         return jsonify(reply=local_chat_fallback(message,context),model="local-fallback",provider="local",
             notice="Hosted AI is temporarily unavailable.")
 
+_ROBOFLOW_CLIENT=None
+
+
 def roboflow_infer(image_path):
     global _ROBOFLOW_CLIENT
     key=(os.getenv("ROBOFLOW_API_KEY") or "").strip()
