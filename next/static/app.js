@@ -133,11 +133,11 @@ async function requestLiveReview(blob,d,signature){
  try{
   const r=await fetch('/api/live-review',{method:'POST',body:fd});const raw=await r.text();let result={};try{result=raw?JSON.parse(raw):{}}catch(parseError){result={error:'The visual review server returned an unreadable response.'}};
   if(!r.ok)throw new Error(result.error||'AI visual review unavailable');
-  d.component_insights=result.review;d.damage_evidence=result.damage_evidence||[];if(Array.isArray(result.predictions))d.predictions=result.predictions;lastDetection=d;renderResult(d);
+  d.component_insights=result.review;d.damage_evidence=result.damage_evidence||[];if(Array.isArray(result.predictions))d.predictions=result.predictions;lastDetection=d;renderStableLiveResult(d);
   $('liveStatus').textContent='E-waste YOLO checks run about every 2 seconds; component damage YOLO refreshes about every 30 seconds; hosted visual AI refreshes about every 2 minutes or after a new type appears.';
  }catch(e){
   d.component_insights=localYoloValueFallback(d.predictions)+'\n\nVisual AI review unavailable: '+e.message;
-  lastDetection=d;renderResult(d);
+  lastDetection=d;renderStableLiveResult(d);
  }finally{liveReviewBusy=false}
 }
 async function trackFrame(){
@@ -157,7 +157,7 @@ async function trackFrame(){
   $('chatContext').textContent=[...(d.predictions||[]),...(d.general_predictions||[])].map(p=>p.name+' #'+(p.track_id??'—')+(p.category?' · '+p.category:'')).join(', ')||'No e-waste detected';
   $('detectState').textContent='TRACKING';$('cameraOverlay').textContent='LIVE TRACKING · '+d.predictions.length+' OBJECT(S)';
   $('liveStatus').textContent='YOLO frame checks are scheduled every 2 seconds; actual refresh speed also depends on hosted-model response time. '+(d.verification||'');
-  renderResult(d);
+  renderStableLiveResult(d);
   const signature=[...new Set([...(d.predictions||[]).map(p=>p.name),...(d.general_predictions||[]).map(p=>'general:'+p.name)])].sort().join('|')||'no-object-detections';
   requestLiveReview(blob,d,signature);
  }catch(e){$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='TRACKING INTERRUPTED';$('liveStatus').textContent='Live tracking request failed: '+(e?.message||'network or server error')+'. Check the connection and try again.'}
