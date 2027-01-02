@@ -173,9 +173,9 @@ def speak_audio():
     for source, target in speech_glossary.get(lang,{}).items():
         speech_text=re.sub(re.escape(source),target,speech_text,flags=re.I)
     # Remove Markdown markers and stray formatting characters before any voice engine receives text.
-    speech_text=re.sub(r"(?m)^\\s*[-*+]\\s+","",speech_text)
-    speech_text=re.sub(r"\\*{1,3}|_{1,3}|~~|\\x60{1,3}|[{}<>\\[\\]#|]"," ",speech_text)
-    speech_text=re.sub(r"\\s+"," ",speech_text).strip()
+    speech_text=re.sub(r"(?m)^\s*[-*+]\s+","",speech_text)
+    speech_text=re.sub(r"\*{1,3}|_{1,3}|~~|`{1,3}|[{}<>\[\]#|]"," ",speech_text)
+    speech_text=re.sub(r"\s+"," ",speech_text).strip()
     if not speech_text:
         return jsonify(error="No readable speech text after formatting cleanup."),400
     try:
