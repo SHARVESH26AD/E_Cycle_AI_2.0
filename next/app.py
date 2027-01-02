@@ -171,7 +171,7 @@ def google_login():
         return redirect(url_for("login",error="Google sign-in is not connected yet. Configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the hosting environment."))
     nonce=secrets.token_urlsafe(24)
     session["google_nonce"]=nonce
-    callback=url_for("google_callback",_external=True)
+    callback=(os.getenv("PUBLIC_BASE_URL","https://e-cycle-ai-3-0.onrender.com").rstrip("/")+"/auth/google/callback")
     return google_oauth.authorize_redirect(callback,nonce=nonce)
 
 @app.get("/auth/google/callback")
@@ -223,7 +223,7 @@ def apple_callback():
         response=requests.post("https://appleid.apple.com/auth/token",data={
             "client_id":os.getenv("APPLE_CLIENT_ID"),"client_secret":apple_client_secret(),
             "code":code,"grant_type":"authorization_code",
-            "redirect_uri":url_for("apple_callback",_external=True)},timeout=(5,15))
+            "redirect_uri":os.getenv("PUBLIC_BASE_URL","https://e-cycle-ai-3-0.onrender.com").rstrip("/")+"/auth/apple/callback"},timeout=(5,15))
         response.raise_for_status()
         identity=response.json().get("id_token")
         if not identity: raise ValueError("Apple did not return an identity token.")
