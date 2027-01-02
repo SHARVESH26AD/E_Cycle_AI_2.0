@@ -105,9 +105,10 @@ async function speak(text){
  if(!browserSpeak(text))setRobot('English voice is unavailable on this device. You can still read my reply.');
 }
 const robotFace=$('robotCompanion');robotFace.addEventListener('pointermove',e=>{const r=robotFace.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate('+Math.max(-4,Math.min(4,x*9))+'px,'+Math.max(-3,Math.min(3,y*7))+'px)')});robotFace.addEventListener('pointerleave',()=>robotFace.querySelectorAll('.robot-eye i').forEach(p=>p.style.transform='translate(0,0)'));
-const robotGestures=['gesture-wave','gesture-thumb','gesture-point','gesture-nod','gesture-shake'];let gestureIndex=0;setInterval(()=>{const robot=$('robotCompanion');robotGestures.forEach(x=>robot.classList.remove(x));const gesture=robotGestures[gestureIndex++%robotGestures.length];robot.classList.add(gesture);setTimeout(()=>robot.classList.remove(gesture),1300)},6500);
+const robotGestures=['gesture-wave','gesture-nod'];let gestureIndex=0;setInterval(()=>{const robot=$('robotCompanion');robotGestures.forEach(x=>robot.classList.remove(x));const gesture=robotGestures[gestureIndex++%robotGestures.length];robot.classList.add(gesture);setTimeout(()=>robot.classList.remove(gesture),1300)},6500);
 $('robotCompanion').addEventListener('click',()=>{go('conversation');$('message').focus();setRobot('I am listening. What would you like to ask?');speak('Hello! I am E BOT, Ewaste Based Object Technology. Ask me anything.')});$('robotCompanion').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('robotCompanion').click()}});
-$('speakToggle').addEventListener('click',()=>{speakReplies=!speakReplies;$('speakToggle').style.color=speakReplies?'#63e5db':'#92a8c0';if(!speakReplies)window.speechSynthesis?.cancel()});
+function stopSpeaking(){if(currentAudio){currentAudio.pause();currentAudio=null}if('speechSynthesis'in window)window.speechSynthesis.cancel();$('robotCompanion').classList.remove('speaking');setRobot('Voice playback stopped.')}
+$('speakToggle').addEventListener('click',()=>{if(currentAudio||('speechSynthesis'in window&&!window.speechSynthesis.paused&&window.speechSynthesis.speaking)){stopSpeaking();speakReplies=false}else{speakReplies=!speakReplies;if(speakReplies){$('speakToggle').textContent='Ⅱ';$('speakToggle').title='Stop voice playback';$('speakToggle').classList.add('active');setRobot('Automatic voice replies are on.')}else stopSpeaking()}$('speakToggle').classList.toggle('active',speakReplies);$('speakToggle').textContent=speakReplies?'Ⅱ':'▶';$('speakToggle').title=speakReplies?'Stop voice playback':'Enable automatic voice replies'});
 
 document.querySelectorAll('.suggestions button').forEach(b=>b.addEventListener('click',()=>{$('message').value=b.textContent;$('message').focus()}));
 $('chatForm').addEventListener('submit',async e=>{
@@ -264,7 +265,7 @@ $('capture').addEventListener('click',()=>{if(!stream){$('liveStatus').textConte
 $('record').addEventListener('click',()=>{if(!stream){$('liveStatus').textContent='Start the camera first.';return}if(recorder?.state==='recording'){recorder.stop();$('record').textContent='Record clip';return}chunks=[];recorder=new MediaRecorder(stream);recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ecycle-camera-clip.webm';a.click();URL.revokeObjectURL(a.href)};recorder.start();$('record').textContent='Stop recording'});
 $('upload').addEventListener('change',async e=>{const files=Array.from(e.target.files||[]);if(!files.length)return;if(files.length===1){await analyze(files[0],files[0].name);return}const combined=[];for(const file of files){const d=await analyze(file,file.name);if(d?.predictions){combined.push(...d.predictions.map(p=>({...p,view:file.name})));if(d.component_insights)combined.reports=(combined.reports||[]).concat('FILE: '+file.name+'\\n'+d.component_insights)}}lastDetection={provider:'multi-angle-review',predictions:combined,component_insights:(combined.reports||[]).join('\\n\\n----------------\\n\\n')||localYoloValueFallback(combined),notice:'Results aggregated from separate uploaded views. They do not establish hidden materials or condition.'};$('chatContext').textContent=combined.map(p=>p.name+' · '+p.view).join(', ')||'No predictions in uploaded views.';$('detectState').textContent='MULTI-ANGLE';renderResult(lastDetection);e.target.value=''});
 $('videoUpload').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f),v=document.createElement('video');v.src=url;v.muted=true;v.onloadedmetadata=async()=>{const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const ctx=c.getContext('2d'),duration=Math.max(.1,v.duration),times=[0,Math.max(.1,duration/3),Math.max(.1,2*duration/3),Math.max(.1,duration-.15)],all=[];for(const t of [...new Set(times)]){await new Promise(resolve=>{v.currentTime=t;v.onseeked=resolve});ctx.drawImage(v,0,0);const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.82));const d=await analyze(blob,'video-frame.jpg');if(d?.predictions){all.push(...d.predictions.map(p=>({...p,frame_time:t.toFixed(1)+'s'})));if(d.component_insights)all.reports=(all.reports||[]).concat('VIDEO FRAME '+t.toFixed(1)+'s\\n'+d.component_insights)}}lastDetection={provider:'video-sampled',predictions:all,component_insights:(all.reports||[]).join('\\n\\n----------------\\n\\n')||localYoloValueFallback(all),notice:'Four sampled video frames. These are frame detections, not continuous video tracking.'};$('chatContext').textContent=all.map(p=>p.name+' @ '+p.frame_time).join(', ')||'No predictions in sampled frames.';URL.revokeObjectURL(url)}});
-let trackingBusy=false,lastLiveReviewSignature='',lastLiveReviewAt=0,liveReviewBusy=false,lastResultRenderedAt=0;
+let trackingBusy=false,lastLiveReviewSignature='',lastLiveReviewAt=0,liveReviewBusy=false,lastResultRenderedAt=0,lastLiveAnnouncement='';
 function renderStableLiveResult(data,force=false){const now=Date.now();if(!force&&now-lastResultRenderedAt<10000)return false;renderResult(data);lastResultRenderedAt=now;return true;}
 function localYoloValueFallback(predictions){
  if(!Array.isArray(predictions)||!predictions.length)return 'No e-waste detected yet. Frame the electronic item closer.';
@@ -322,14 +323,15 @@ async function trackFrame(){
   $('detectState').textContent='TRACKING';$('cameraOverlay').textContent='LIVE TRACKING · '+d.predictions.length+' OBJECT(S)';
   $('liveStatus').textContent='YOLO frame checks are scheduled every 2 seconds; actual refresh speed also depends on hosted-model response time. '+(d.verification||'');
   renderStableLiveResult(d);
+  if(d.predictions?.length){const first=d.predictions[0];const short='Item found: '+(first.name||'electronic item')+(d.predictions.length>1?' and '+(d.predictions.length-1)+' more.':'.');if(short!==lastLiveAnnouncement){lastLiveAnnouncement=short;setRobot(short);if(speakReplies)speak(short)}}else if(d.general_predictions?.length){const short='Object seen: '+d.general_predictions[0].name+'. It is not classified as e-waste.';if(short!==lastLiveAnnouncement){lastLiveAnnouncement=short;setRobot(short)}}
   requestLiveReview(blob,d,signature);
  }catch(e){$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='TRACKING INTERRUPTED';$('liveStatus').textContent='Live tracking request failed: '+(e?.message||'network or server error')+'. Check the connection and try again.'}
  finally{trackingBusy=false;$('video').parentElement.classList.remove('scanning')}
 }
-const savedSpeak=localStorage.getItem('ecycle-speak')!=='false';speakReplies=savedSpeak;
+const savedSpeak=localStorage.getItem('ecycle-speak')!=='false';speakReplies=savedSpeak;if($('speakToggle')){$('speakToggle').textContent=speakReplies?'Ⅱ':'▶';$('speakToggle').classList.toggle('active',speakReplies)}
 if($('inspectionLanguage'))$('inspectionLanguage').value=localStorage.getItem('ecycle-inspection-language')||'English';
 if($('settingsSpeak'))$('settingsSpeak').checked=savedSpeak;
-$('saveSettings').addEventListener('click',()=>{localStorage.setItem('ecycle-speak',String($('settingsSpeak').checked));speakReplies=$('settingsSpeak').checked;$('settingsSaved').textContent='English voice preference saved on this device.'});
+$('saveSettings').addEventListener('click',()=>{localStorage.setItem('ecycle-speak',String($('settingsSpeak').checked));speakReplies=$('settingsSpeak').checked;$('settingsSaved').textContent='Voice preference saved on this device.'});
 $('clearChat').addEventListener('click',()=>{history.length=0;localStorage.removeItem('ecycle-chat-history');$('messages').innerHTML='';const w=document.createElement('div');w.className='welcome';const mark=document.createElement('div');mark.className='welcome-mark';mark.textContent='✦';const title=document.createElement('h2');title.textContent='What would you like to explore?';const desc=document.createElement('p');desc.textContent="I'm here for your questions, ideas, and e-waste analysis.";const picks=document.createElement('div');picks.className='suggestions';['How does e-waste recycling work?','Explain the components in a laptop.','What material can be recovered from this item?'].forEach(label=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{$('message').value=label;$('message').focus()};picks.append(b)});w.append(mark,title,desc,picks);$('messages').append(w);setRobot('A fresh conversation. What shall we explore?')});
 $('refreshHistory').addEventListener('click',loadScanHistory);
 $('inspectionLanguage')?.addEventListener('change',async e=>{
@@ -356,7 +358,7 @@ function getBrowserLocation(){
 function initRecyclingMap(lat,lon){
  if(!window.L){setLocatorNotice('The interactive map did not load. Check your connection and reload.',true);return}
  if(!recyclingMap){
-  recyclingMap=L.map('recyclingMap',{center:[lat,lon],zoom:12,zoomControl:true});
+  recyclingMap=L.map('recyclingMap',{center:[lat,lon],zoom:12,zoomControl:true,preferCanvas:true,zoomAnimation:true,fadeAnimation:true,markerZoomAnimation:true});
   const standard=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
   const dark=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
   const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
@@ -402,8 +404,8 @@ function showLocatorPlaces(elements,materials){
  locatorData=points;
  if(locatorMarkers&&window.L){
   locatorMarkers.clearLayers();
-  if(locatorPosition)L.circleMarker([locatorPosition.lat,locatorPosition.lon],{radius:9,color:'#71e7df',fillColor:'#71e7df',fillOpacity:.95}).bindPopup('Your current location').addTo(locatorMarkers);
-  points.forEach(p=>L.marker([p.lat,p.lon]).bindPopup('<b>'+escapeHtml(p.name)+'</b><br>'+escapeHtml(p.type)).addTo(locatorMarkers));
+  if(locatorPosition)L.marker([locatorPosition.lat,locatorPosition.lon],{icon:L.divIcon({className:'',html:'<div class=\"locator-user-icon\"></div>',iconSize:[22,22],iconAnchor:[11,11] }),zIndexOffset:1000}).bindPopup('<b>Your location</b><br>Blue-green marker').addTo(locatorMarkers);
+  points.forEach(p=>L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',html:'<div class=\"locator-facility-icon\"></div>',iconSize:[25,25],iconAnchor:[12,22]})}).bindPopup('<b>'+escapeHtml(p.name)+'</b><br>'+escapeHtml(p.type)).addTo(locatorMarkers));
  }
  $('locatorResultCount').textContent=points.length+' mapped places · 15 km search radius';
  $('mapStatus').textContent=points.length+' locations found';
@@ -424,7 +426,7 @@ function showLocatorPlaces(elements,materials){
 }
 let locatorStarted=false;
 async function openLocator(){
- if(locatorStarted&&locatorPosition){setTimeout(()=>recyclingMap?.invalidateSize(),150);return}
+ if(locatorStarted&&locatorPosition){setTimeout(()=>recyclingMap?.invalidateSize(),180);return}
  locatorStarted=true;setLocatorNotice('Requesting your location and checking today’s material profile…');
  try{
   const pos=await getBrowserLocation();
@@ -440,16 +442,17 @@ async function openLocator(){
   }
   $('mapStatus').textContent='Searching public map data…';
   const elements=await fetchNearbyPlaces(pos.lat,pos.lon,materials);showLocatorPlaces(elements,materials);
+  if(elements.length&&locatorMarkers){const bounds=locatorMarkers.getBounds();if(bounds.isValid())recyclingMap.fitBounds(bounds.pad(.18),{padding:[28,28],maxZoom:13,animate:true,duration:.8});}else recyclingMap.setView([pos.lat,pos.lon],12,{animate:true});
   setLocatorNotice(materials.length?'Nearby recycler candidates are listed alongside today’s detected material groups. Call ahead to confirm what they accept.':'Nearby recycling candidates are shown; scan an item first to add a material-specific profile.');
  }catch(e){locatorStarted=false;setLocatorNotice(e.message,true);$('mapStatus').textContent='Location or map search unavailable'}
 }
 $('locateMe')?.addEventListener('click',()=>{locatorStarted=false;openLocator()});
 $('refreshLocator')?.addEventListener('click',()=>{locatorStarted=false;openLocator()});
 fetch('/health').then(r=>r.json()).then(d=>{
- if(!d.chat){$('liveStatus').textContent='Camera preview is ready. Connect a Groq or Gemini provider key to enable AI conversation.';document.querySelector('.chat-top small').textContent='AI provider key required'}
- else{document.querySelector('.chat-top small').textContent=(d.ai_provider||'AI')+' · configured';if(d.groq)$('liveStatus').textContent='Groq AI is configured for English conversation and vision.'}
+ if(!d.chat){$('liveStatus').textContent='Camera preview is ready. Connect an AI provider key to enable AI conversation.';document.querySelector('.chat-top small').textContent='AI provider key required'}
+ else{document.querySelector('.chat-top small').textContent=(d.ai_provider||'AI')+' · ready';if(d.groq)$('liveStatus').textContent='AI vision provider is configured.'}
  if(d.roboflow){if(d.damage_detection)$('liveStatus').textContent+=' Per-component damage YOLO models are configured; detections are experimental and need visual confirmation.';setInterval(trackFrame,2000)}
- else $('liveStatus').textContent+=' Add ROBOFLOW_API_KEY to activate live object and damage detection.';
+ else $('liveStatus').textContent+=' Live detection is unavailable until a valid inference provider is connected.';
  if(d.groq)fetch('/health/providers').then(r=>r.json()).then(p=>{const top=document.querySelector('.chat-top small');if(p.groq_key_valid&&p.groq_text_model_available&&p.groq_vision_model_available){top.textContent='Groq key valid · models available';$('liveStatus').textContent+=' Groq key and configured models are available; provider quotas can still rate-limit requests.'}else if(p.groq_key_valid){top.textContent='Groq key valid · model check needed'}else top.textContent='Groq key check failed · Gemini fallback'}).catch(()=>{});
 }).catch(()=>{document.querySelector('.chat-top small').textContent='AI status unavailable'});
 /* Subtle pointer-reactive 3D depth on interactive surfaces. */
