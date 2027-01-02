@@ -735,7 +735,7 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
     with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
     language=str(language or "English")
     if language=="Auto": language="English"
-    prompt=("You are an e-waste-only inspector. Keep every field label in English for the interface parser, but write all field values and descriptions in "+language+". "
+    prompt=("You are an e-waste-only inspector. Keep every field label AND the object category name in English for the interface parser; write descriptions, damage, condition and recommendations in "+language+". "
     "Ignore people, faces, hands, clothing, furniture, pets, scenery and every non-electronic background object. NEVER assign rupee values to a person or non-electronic object. "
     "Report ONLY visible electronic waste, electrical/electronic components, cables, wires, plugs, sockets, chargers, adapters, batteries of all visible types, PCBs, chips, RAM, connectors, appliances and electronic devices. "
     "If no electronic waste is visible, output exactly: NO E-WASTE DETECTED: No electronic item is visible in this frame. Do not give any prices. "
