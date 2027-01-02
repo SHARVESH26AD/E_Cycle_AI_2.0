@@ -437,7 +437,9 @@ def roboflow_ensemble(image_path):
     outputs=[]
     def infer_one(model_id):
         try:
-            raw=_ROBOFLOW_CLIENT.infer(image_path,model_id=model_id)
+            from inference_sdk import InferenceHTTPClient
+            client=InferenceHTTPClient(api_url="https://serverless.roboflow.com",api_key=key)
+            raw=client.infer(image_path,model_id=model_id)
             items=[]
             for item in roboflow_predictions(raw):
                 canonical=canonical_ewaste_label(item["name"])
