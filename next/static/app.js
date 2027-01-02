@@ -61,33 +61,37 @@ function renderResult(d){
  const predictions=Array.isArray(d.predictions)?d.predictions:[];
  const raw=String(d.component_insights||localYoloValueFallback(predictions));
  const chunks=raw.split(/(?=\n?\s*\d+\.\s*(?:OBJECT:|MOST LIKELY OBJECT))/i).filter(x=>x.trim());
- const field=(root,label,value)=>{const box=document.createElement('div');box.className='inspection-field';const k=document.createElement('small'),v=document.createElement('strong');k.textContent=label;v.textContent=value;box.append(k,v);root.append(box)};
+ const field=(root,label,value,kind='')=>{const box=document.createElement('div');box.className='inspection-field '+kind;const k=document.createElement('small'),v=document.createElement('strong');k.textContent=label;v.textContent=value;box.append(k,v)};
  const read=(chunk,re,fallback)=>{const m=chunk.match(re);return m&&m[1]?m[1].trim().replace(/[.]+$/,''):fallback};
  host.append(Object.assign(document.createElement('b'),{textContent:'E-WASTE INSPECTION'}));
  const draw=(p,i,parent)=>{
   const chunk=chunks[i]||raw,card=document.createElement('article');card.className='inspection-card';
   const top=document.createElement('div');top.className='inspection-card-head';
-  const h=document.createElement('h3');h.textContent=read(chunk,/(?:MOST LIKELY OBJECT(?:\s*[/]\s*CATEGORY)?|OBJECT|CATEGORY)\s*[:—-]\s*([^\n]+)/i,p.name||'Electronic item').split(/[;|]/)[0];
+  const h=document.createElement('h3');h.textContent=read(chunk,/(?:MOST LIKELY OBJECT(?:\s*[/]\s*CATEGORY)?|OBJECT|CATEGORY)\s*[:—-]\s*([^\n]+)/i,p.name||'Electronic component').split(/[;|]/)[0];
   const conf=document.createElement('span');conf.className='inspection-confidence';conf.textContent=(Number(p.confidence||0)*100).toFixed(0)+'% match';top.append(h,conf);card.append(top);
   const grid=document.createElement('div');grid.className='inspection-fields';
-  field(grid,'DESCRIPTION',read(chunk,/(?:VISIBLE DESCRIPTION|DESCRIPTION)\s*[:—-]\s*([^\n]+)/i,'Visible electronic item; category inferred from model label.'));
-  field(grid,'VISIBLE DAMAGE',read(chunk,/(?:VISIBLE DAMAGE|DAMAGE OBSERVED|DAMAGE)\s*[:—-]\s*([^\n]+)/i,'No damage can be confirmed by the detector alone; check cracks, burns, cuts, corrosion, swelling and missing parts.'));
-  field(grid,'DAMAGE LOCATION',read(chunk,/(?:DAMAGE LOCATION|LOCATION OF DAMAGE|DAMAGED AREA)\s*[:—-]\s*([^\n]+)/i,'No damaged region isolated; inspect casing, edges, connectors and board surfaces.'));
-  field(grid,'CONDITION',read(chunk,/(?:VISUAL CONDITION|CONDITION)\s*[:—-]\s*([^\n]+)/i,'Visual condition requires image review; electrical function is untested.'));
-  field(grid,'RECOVERY DECISION',read(chunk,/(?:CONDITION \/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\s*[:—-]\s*([^\n]+)/i,'Likely recyclable pending inspection; reusable only after function and safety tests.'));
-  field(grid,'BEFORE DAMAGE VALUE',read(chunk,/(?:BEFORE DAMAGE VALUE|ORIGINAL\/NEW REPLACEMENT VALUE IN INDIA|NEW \/ REPLACEMENT INDICATIVE VALUE|BEFORE VALUE)\s*[:—-]\s*([^\n]+)/i,'₹100–₹10,000 indicative intact-condition estimate'));
-  field(grid,'AFTER DAMAGE VALUE',read(chunk,/(?:AFTER DAMAGE VALUE|CURRENT CONDITION-ADJUSTED RESALE VALUE|CONDITION-ADJUSTED RESALE INDICATIVE RANGE|AFTER VALUE|RECOVERY VALUE)\s*[:—-]\s*([^\n]+)/i,'₹0–₹2,000 indicative current-condition estimate'));
-  const damageEvidence=(Array.isArray(d.damage_evidence)?d.damage_evidence[i]:null);
-  field(grid,'YOLO DAMAGE MODEL',damageEvidence?.model_status||'Per-component damage model result pending.');
-  field(grid,'YOLO DAMAGE FINDINGS',damageEvidence?.summary||'No per-component damage-model result received yet.');
-  field(grid,'DAMAGE MODEL REGION',damageEvidence?.location||'Not model-localised yet.');
-  card.append(grid);const meta=document.createElement('p');meta.className='inspection-meta';meta.textContent='Track '+(p.track_id??'—')+(p.frame_time?' · '+p.frame_time:'')+(p.view?' · '+p.view:'')+' · Indicative values, not a buyer quote.';card.append(meta);parent.append(card);
+  field(grid,'WHAT IT IS',read(chunk,/(?:VISIBLE DESCRIPTION|DESCRIPTION)\s*[:—-]\s*([^\n]+)/i,'Electronic component identified from the e-waste model.'));
+  const damage=read(chunk,/(?:VISIBLE DAMAGE|DAMAGE OBSERVED|DAMAGE)\s*[:—-]\s*([^\n]+)/i,'No damage patch confirmed by the model.');
+  const location=read(chunk,/(?:DAMAGE LOCATION|LOCATION OF DAMAGE|DAMAGED AREA)\s*[:—-]\s*([^\n]+)/i,'No damage region isolated.');
+  field(grid,'DAMAGE & LOCATION',damage+' · '+location);
+  field(grid,'RECOVERY',read(chunk,/(?:CONDITION \/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\s*[:—-]\s*([^\n]+)/i,'Recyclable pending physical and safety inspection.'));
+  field(grid,'BEFORE DAMAGE',read(chunk,/(?:BEFORE DAMAGE VALUE|ORIGINAL\/NEW REPLACEMENT VALUE IN INDIA|NEW \/ REPLACEMENT INDICATIVE VALUE|BEFORE VALUE)\s*[:—-]\s*([^\n]+)/i,'₹100–₹10,000 indicative intact value'),'price');
+  field(grid,'AFTER DAMAGE',read(chunk,/(?:AFTER DAMAGE VALUE|CURRENT CONDITION-ADJUSTED RESALE VALUE|CONDITION-ADJUSTED RESALE INDICATIVE RANGE|AFTER VALUE|RECOVERY VALUE)\s*[:—-]\s*([^\n]+)/i,'₹0–₹2,000 indicative current value'),'price');
+  const evidence=Array.isArray(d.damage_evidence)?d.damage_evidence[i]:null;
+  if(evidence){field(grid,'DAMAGE YOLO',String(evidence.model_status||'Checked'));field(grid,'YOLO REGION',String(evidence.location||'No region detected'))}
+  card.append(grid);const meta=document.createElement('p');meta.className='inspection-meta';meta.textContent='Track '+(p.track_id??'—')+' · Indicative ₹ values, not a buyer quote.';card.append(meta);parent.append(card);
  };
  if(predictions.length)predictions.slice(0,20).forEach((p,i)=>draw(p,i,host));
- else{const e=document.createElement('article');e.className='inspection-card';e.textContent='No object candidate detected. Improve lighting, move closer and capture again; a price without an identified object would be misleading.';host.append(e)}
- const note=document.createElement('p');note.className='disclaimer';note.textContent='Values are indicative estimates. A camera cannot confirm hidden faults, exact weight, electrical safety or a guaranteed buyer price.';host.append(note);
+ else if(/^NO E-WASTE DETECTED:/i.test(raw.trim())){const e=document.createElement('article');e.className='inspection-card no-ewaste';e.textContent='No e-waste detected · No non-electronic items are priced.';host.append(e)}
+ else if(/MOST LIKELY OBJECT|OBJECT\s*:/i.test(raw)){
+  const name=read(raw,/(?:MOST LIKELY OBJECT(?:\s*[/]\s*CATEGORY)?|OBJECT|CATEGORY)\s*[:—-]\s*([^\n]+)/i,'Visual AI e-waste candidate');
+  draw({name,confidence:0.5,track_id:'Visual AI'},0,host);
+ }else{const e=document.createElement('article');e.className='inspection-card no-ewaste';e.textContent='No e-waste confirmed in this frame. Move the component closer and try again.';host.append(e)}
+ const note=document.createElement('p');note.className='disclaimer';note.textContent='Indicative values only · Function, weight and electrical safety require physical checks.';host.append(note);
  $('analysisOutput').innerHTML='';const title=document.createElement('h2');title.textContent='Inspection results';$('analysisOutput').append(title);
  if(predictions.length)predictions.slice(0,20).forEach((p,i)=>draw(p,i,$('analysisOutput')));
+ else if(!/^NO E-WASTE DETECTED:/i.test(raw.trim())&&/MOST LIKELY OBJECT|OBJECT\s*:/i.test(raw))draw({name:read(raw,/(?:MOST LIKELY OBJECT(?:\s*[/]\s*CATEGORY)?|OBJECT|CATEGORY)\s*[:—-]\s*([^\n]+)/i,'Visual AI e-waste candidate'),confidence:.5,track_id:'Visual AI'},0,$('analysisOutput'));
+ else{const e=document.createElement('article');e.className='inspection-card no-ewaste';e.textContent='No e-waste detected.';$('analysisOutput').append(e)}
 }
 $('startCamera').addEventListener('click',async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});$('video').srcObject=stream;$('video').style.display='block';$('cameraEmpty').style.display='none';$('cameraState').textContent='Camera active';$('cameraOverlay').textContent='CAMERA READY';$('liveStatus').textContent='Camera preview is live. Capture a frame for model analysis.';$('startCamera').textContent='Camera active'}catch(e){$('cameraState').textContent='Camera permission required';$('liveStatus').textContent='Allow camera access in your browser, then try again.'}});
 $('stopCamera').addEventListener('click',()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}lastCameraImage=null;lastDetection=null;$('video').srcObject=null;$('video').style.display='none';$('cameraEmpty').style.display='grid';$('cameraState').textContent='Camera is off';$('cameraOverlay').textContent='AWAITING CAMERA';$('startCamera').textContent='Start camera';const cv=$('trackCanvas');cv.getContext('2d').clearRect(0,0,cv.width,cv.height)});
@@ -101,17 +105,17 @@ function localYoloValueFallback(predictions){
  const groups=[[/wire|cable|cord/i,'Wire / cable','₹100–₹800','₹10–₹250'],[/pcb|circuit|motherboard/i,'PCB / circuit board','₹300–₹12,000','₹20–₹1,500'],[/chip|ic|processor|cpu/i,'IC / chip / processor','₹100–₹30,000','₹0–₹3,000'],[/ram|memory/i,'RAM module','₹500–₹8,000','₹50–₹2,500'],[/battery|cell/i,'Battery / cell','₹100–₹5,000','₹0–₹500'],[/charger|adapter|power supply/i,'Charger / adapter','₹300–₹3,000','₹20–₹600'],[/phone|mobile/i,'Mobile phone','₹4,000–₹1,00,000','₹100–₹20,000'],[/laptop|notebook/i,'Laptop','₹20,000–₹2,00,000','₹300–₹35,000'],[/screen|monitor|display/i,'Screen or display','₹1,000–₹30,000','₹0–₹4,000'],[/fan|motor/i,'Motor or fan','₹300–₹8,000','₹20–₹1,500'],[/connector|plug|socket/i,'Connector or plug','₹20–₹800','₹0–₹100'],[/capacitor|resistor|component/i,'Electronic component','₹1–₹500','₹0–₹50']];
  return predictions.slice(0,20).map((p,i)=>{const n=String(p.name||'electronic item'),g=groups.find(x=>x[0].test(n)),label=g?g[1]:n,before=g?g[2]:'₹100–₹10,000',after=g?g[3]:'₹0–₹2,000';return (i+1)+'. OBJECT: '+label+' (YOLO confidence '+Math.round((Number(p.confidence)||0)*100)+'%).\nDESCRIPTION: Category identified from the e-waste detector label.\nVISIBLE DAMAGE: Visual damage review is pending; inspect for cracks, burn marks, cuts, corrosion, swelling and missing parts.\nDAMAGE LOCATION: Candidate areas to inspect are the casing, corners, connector side and visible board surface; this is not a pixel-localised damage result.\nVISUAL CONDITION: Function and electrical safety are not tested.\nRECOVERY DECISION: Likely recyclable pending inspection; reusable only after functional and safety testing; not recoverable only after qualified inspection.\nBEFORE DAMAGE VALUE: '+before+' indicative intact-category estimate.\nAFTER DAMAGE VALUE: '+after+' indicative current-condition estimate.'}).join('\n\n');
 }
-async function requestLiveReview(blob,d,signature){
+async async function requestLiveReview(blob,d,signature){
  if(liveReviewBusy)return;
  const now=Date.now();
- if(now-lastLiveReviewAt<8000)return;
+ if(now-lastLiveReviewAt<9000)return;
  lastLiveReviewSignature=signature;lastLiveReviewAt=now;liveReviewBusy=true;
  const fd=new FormData();fd.append('image',blob,'live-review.jpg');fd.append('predictions',JSON.stringify(d.predictions.slice(0,20)));
  try{
   const r=await fetch('/api/live-review',{method:'POST',body:fd});const raw=await r.text();let result={};try{result=raw?JSON.parse(raw):{}}catch(parseError){result={error:'The visual review server returned an unreadable response.'}};
   if(!r.ok)throw new Error(result.error||'AI visual review unavailable');
-  d.component_insights=result.review;d.damage_evidence=result.damage_evidence||[];lastDetection=d;renderResult(d);
-  $('liveStatus').textContent='YOLO object checks run about every 2 seconds; Groq/Gemini vision and per-component damage YOLO review run about every 8 seconds, depending on model response time. Object identity and ₹ values remain confidence-qualified estimates.';
+  d.component_insights=result.review;d.damage_evidence=result.damage_evidence||[];if(Array.isArray(result.predictions))d.predictions=result.predictions;lastDetection=d;renderResult(d);
+  $('liveStatus').textContent='E-waste specialist models check the live frame; Groq/Gemini image review and per-component damage YOLO run about every 9 seconds. Object identity and ₹ values remain confidence-qualified estimates.';
  }catch(e){
   d.component_insights=localYoloValueFallback(d.predictions)+'\n\nVisual AI review unavailable: '+e.message;
   lastDetection=d;renderResult(d);
@@ -131,7 +135,7 @@ async function trackFrame(){
   const ctx=overlay.getContext('2d');ctx.clearRect(0,0,overlay.width,overlay.height);
   ctx.strokeStyle='#4ce9f1';ctx.lineWidth=3;ctx.font='bold 18px DM Sans';
   d.predictions.forEach(p=>{if(!p.box||p.box.length<4)return;const [x1,y1,x2,y2]=p.box;ctx.strokeRect(x1,y1,x2-x1,y2-y1);const label=p.name+(p.track_id!=null?' #'+p.track_id:'');const w=ctx.measureText(label).width+14;ctx.fillStyle='#102c3be8';ctx.fillRect(x1,Math.max(0,y1-28),w,26);ctx.fillStyle='#dfffff';ctx.fillText(label,x1+7,Math.max(18,y1-9))});
-  $('chatContext').textContent=d.predictions.map(p=>p.name+' #'+p.track_id+(p.category?' · '+p.category:'')).join(', ')||'No current detections';
+  $('chatContext').textContent=d.predictions.map(p=>p.name+' #'+p.track_id+(p.category?' · '+p.category:'')).join(', ')||'No e-waste detected';
   $('detectState').textContent='TRACKING';$('cameraOverlay').textContent='LIVE TRACKING · '+d.predictions.length+' OBJECT(S)';
   $('liveStatus').textContent='YOLO frame checks are scheduled every 2 seconds; actual refresh speed also depends on hosted-model response time. '+(d.verification||'');
   renderResult(d);
