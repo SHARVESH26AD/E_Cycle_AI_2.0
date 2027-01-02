@@ -934,8 +934,10 @@ def material_profile(name):
             "estimated_weight_kg":0.25,"estimated_weight_kg_range":[0.1,0.5],
             "estimated_recovery_value_inr_range":[5,100],"material_method":"YOLO-category estimate"}
     _,group,materials,weight,low,high=match
+    retail_ranges={"Wires & cables":[100,800],"PCBs & circuit boards":[500,12000],"Batteries":[300,8000],"Chargers & adapters":[300,3000],"Memory modules":[500,8000],"ICs & chips":[100,30000],"Phones & handheld devices":[4000,100000],"Computers & laptops":[20000,200000],"Screens & displays":[1000,30000],"Plugs & connectors":[20,800],"Input devices":[200,5000],"Network equipment":[500,10000],"Printers & scanners":[2000,40000],"Audio equipment":[200,15000],"Motors & fans":[300,8000],"UPS & inverters":[2000,30000],"Lamps & bulbs":[50,1000],"Televisions":[5000,100000],"Large appliances":[10000,80000],"Electronic components":[1,500]}
     return {"product_group":group,"material_type":materials,
         "estimated_weight_kg":weight,"estimated_weight_kg_range":[round(weight*.65,3),round(weight*1.35,3)],
+        "estimated_original_value_inr_range":retail_ranges.get(group,[100,10000]),
         "estimated_recovery_value_inr_range":[low,high],"material_method":"YOLO-category estimate; not laboratory verified"}
 
 def enrich_predictions(predictions):
