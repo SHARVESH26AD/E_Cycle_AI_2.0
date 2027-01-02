@@ -720,7 +720,7 @@ def track():
 def fallback_component_report(predictions, damage_evidence=None):
     """Transparent estimate-only report when multimodal visual AI is unavailable."""
     if not predictions:
-        return "No detected object. Adjust the frame and retry."
+        return "NO E-WASTE DETECTED: No electronic item is visible in this frame."
     groups=[
         (("wire","cable","cord"),"Wire / cable","₹100–₹800","₹10–₹250"),
         (("pcb","circuit","motherboard"),"PCB / circuit board","₹300–₹12,000","₹20–₹1,500"),
