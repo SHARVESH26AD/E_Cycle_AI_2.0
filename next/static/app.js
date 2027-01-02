@@ -24,7 +24,7 @@ async function speak(text){
  let speechText=text;
  try{const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:lang})});
   if(r.ok){const blob=await r.blob();if(blob.size){const url=URL.createObjectURL(blob);currentAudio=new Audio(url);currentAudio.onplay=()=>setRobot(speechText,true);currentAudio.onended=()=>{setRobot('E BOT · Voice reply complete');URL.revokeObjectURL(url);currentAudio=null};await currentAudio.play();return}}
-  const failure=await r.json().catch(()=>({}));if(failure.speech_text)speechText=failure.speech_text;
+  const failure=await r.json().catch(()=>({}));if(failure.translation_required){setRobot(failure.error||'Translation unavailable; speech stopped to avoid mixed-language audio.');return}if(failure.speech_text)speechText=failure.speech_text;
  }catch(e){console.warn('Cloud voice fallback:',e.message)}
  if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined'){setRobot('Cloud voice unavailable and this browser has no speech engine.');return}
  const map={'தமிழ்':'ta-IN','हिन्दी':'hi-IN','తెలుగు':'te-IN','ಕನ್ನಡ':'kn-IN','മലയാളം':'ml-IN','বাংলা':'bn-IN','मराठी':'mr-IN','English':'en-IN','Español':'es-ES','Français':'fr-FR','العربية':'ar-SA','中文':'zh-CN','日本語':'ja-JP'};
@@ -121,7 +121,7 @@ async function requestLiveReview(blob,d,signature){
  if(elapsed<20000)return;
  if(!changed&&elapsed<30000)return;
  lastLiveReviewSignature=signature;lastLiveReviewAt=now;liveReviewBusy=true;
- const fd=new FormData();fd.append('image',blob,'live-review.jpg');fd.append('predictions',JSON.stringify(d.predictions.slice(0,20)));fd.append('language',$('language')?.value||'Auto');
+ const fd=new FormData();fd.append('image',blob,'live-review.jpg');fd.append('predictions',JSON.stringify(d.predictions.slice(0,20)));fd.append('language',$('inspectionLanguage')?.value||'English');
  try{
   const r=await fetch('/api/live-review',{method:'POST',body:fd});const raw=await r.text();let result={};try{result=raw?JSON.parse(raw):{}}catch(parseError){result={error:'The visual review server returned an unreadable response.'}};
   if(!r.ok)throw new Error(result.error||'AI visual review unavailable');
