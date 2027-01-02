@@ -361,7 +361,7 @@ def canonical_ewaste_label(label):
         (r"\b(wire|wires|cable|cables|cord|cords|jumper|patch cord|internet cable)\b","Wire / cable"),
         (r"\b(plug|socket|connector|charging port|port board|extension|power strip)\b","Plug / connector"),
         (r"\b(charger|charging|adapter|laptopadapter|power supply|battery charger)\b","Charger / adapter"),
-        (r"\b(battery|batteries|cell battery|dry cell|phone battery|laptop battery|9v|power bank)\b","Battery"),
+        (r"\b(battery|batteries|cell battery|button cell|coin cell|dry cell|cylindrical battery|lithium|lead acid|alkaline|phone battery|laptop battery|9v|aa battery|aaa battery|power bank|battery pack)\b","Battery"),
         (r"\b(pcb|printed circuit|motherboard|circuit board|charging port board|development board)\b","PCB / circuit board"),
         (r"\b(ic|chip|processor|cpu|transistor|semiconductor|microcontroller)\b","IC / chip / processor"),
         (r"\b(ram|memory|memory card|sd card)\b","RAM / memory"),
@@ -648,7 +648,7 @@ def track():
     with tempfile.NamedTemporaryFile(suffix=".jpg",delete=False) as f: request.files["image"].save(f.name); path=f.name
     try:
         raw,ensemble_used=roboflow_ensemble(path)
-        items=assign_track_ids(roboflow_predictions(raw))
+        items=assign_track_ids(raw.get("predictions",[]))
         app.logger.info("Live e-waste YOLO frame: %d e-waste detections; ensemble=%s",len(items),ensemble_used)
         return jsonify(provider="roboflow-ewaste-ensemble",predictions=items,tracking=True,
                        specialist_models=["e-waste-dataset-r0ojc/43","e-waste-alwua/5","e-waste-ojvb8/3"],
@@ -713,7 +713,7 @@ def component_review(image_path, predictions, damage_evidence=None):
     "Detector predictions (clues, not truth): "+json.dumps(predictions)[:1800]+". "
     "Analyse each visible object separately. The YOLO predictions are clues, not truth; inspect the pixels independently and correct likely mislabels when visual evidence supports it. "
     "Recognise electronic waste and parts including insulated wires/cables, copper wire, PCBs/circuit boards, IC chips, processors, RAM, capacitors, resistors, connectors, plugs, chargers, adapters, batteries, motors, fans, screens, phones, laptops and appliances. "
-    "Do not call a common visible component unidentified just because it is small. If YOLO found nothing, still inspect the image and identify any visible likely object. "
+    "Do not call a common visible component unidentified just because it is small. If YOLO found nothing, inspect the image independently; only report it if electronic waste is visually supported. "
     "For EACH electronic item, output a separate numbered report with: MOST LIKELY OBJECT / CATEGORY; DESCRIPTION (max 12 words); VISIBLE DAMAGE (max 12 words); DAMAGE LOCATION (max 8 words); VISUAL CONDITION (max 8 words); "
     "BEFORE DAMAGE VALUE: give one indicative INR range for the item in intact condition; AFTER DAMAGE VALUE: give one indicative INR range for its current visible condition and likely recovery/resale; "
     "RECOVERY DECISION (likely REUSABLE, RECYCLABLE, or NOT RECOVERABLE only with visible evidence; otherwise likely recyclable pending inspection); "
@@ -794,8 +794,10 @@ def analyze():
             predictions=[]
             for result in results:
                 for box in result.boxes:
-                    cls=int(box.cls[0]); predictions.append({"name":model.names.get(cls,str(cls)),"confidence":round(float(box.conf[0]),3),"box":[round(float(x),3) for x in box.xyxy[0].tolist()]})
-            notice="Visible-object model output only. Material and safety claims require verified evidence."
+                    cls=int(box.cls[0]); label=model.names.get(cls,str(cls)); canonical=canonical_ewaste_label(label)
+                    if canonical:
+                        predictions.append({"name":canonical,"raw_label":label,"confidence":round(float(box.conf[0]),3),"box":[round(float(x),3) for x in box.xyxy[0].tolist()],"category":"e-waste component candidate"})
+            notice="E-waste-only model output. Non-electronic classes are excluded."
             save_scan("local-yolo",predictions,quality,notice)
             damage_evidence=roboflow_damage_review(path,predictions)
             components=component_review(path,predictions,damage_evidence)
@@ -804,7 +806,7 @@ def analyze():
         key=os.getenv("ROBOFLOW_API_KEY")
         if not key: return jsonify(error="No detection model is connected. Add MODEL_PATH with trained YOLO weights or ROBOFLOW_API_KEY."),503
         raw,ensemble_used=roboflow_ensemble(path)
-        preds=roboflow_predictions(raw)
+        preds=raw.get("predictions",[])
         notice="E-waste-only specialist model predictions; people and general objects are excluded."
         save_scan("roboflow",preds,quality,notice)
         damage_evidence=roboflow_damage_review(path,preds)
