@@ -904,7 +904,7 @@ def live_review():
         if run_visual_ai:
             review=component_review(path,ewaste_predictions,damage_evidence,language)
             if not review:
-                review=translate_report_values(fallback_component_report(ewaste_predictions,damage_evidence),language) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+                review=translate_report_values(fallback_component_report(ewaste_predictions,damage_evidence),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language)
             ai_review=review
             ai_at=now
             ai_signature=signature
@@ -913,9 +913,9 @@ def live_review():
             ai_at=float(state.get("ai_at",0))
             ai_signature=state.get("ai_signature",signature)
             if ai_changed:
-                review=translate_report_values(fallback_component_report(ewaste_predictions,damage_evidence),language) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
+                review=translate_report_values(fallback_component_report(ewaste_predictions,damage_evidence),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language)
             else:
-                review=ai_review or (fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame.")
+                review=ai_review or (translate_report_values(fallback_component_report(ewaste_predictions,damage_evidence),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language))
         result={"review":review,"damage_evidence":damage_evidence,"predictions":ewaste_predictions,
             "review_type":"E-waste YOLO + per-component damage checks; hosted visual AI refreshes less often to protect provider quotas; indicative INR estimates"}
         _VISUAL_REVIEW_STATE[user_key]={"at":now,"signature":signature,"response":result,
