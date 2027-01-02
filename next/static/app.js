@@ -432,6 +432,12 @@ async function openLocator(){
   const analytics=await analyticsResponse.json(),materials=(analytics.materials||[]).map(x=>x.name);
   locatorPosition=pos;initRecyclingMap(pos.lat,pos.lon);
   $('locatorMaterialSummary').textContent=materials.length?'Materials found today: '+materials.join(' · '):'No material profile yet. Scan an e-waste item to personalise results.';
+  if(!materials.length){
+   $('mapStatus').textContent='Waiting for today’s scan data';
+   showLocatorPlaces([],materials);
+   setLocatorNotice('No e-waste material categories have been recorded today. The locator uses today’s analytics only; scan an item first, then refresh the locator.');
+   return;
+  }
   $('mapStatus').textContent='Searching public map data…';
   const elements=await fetchNearbyPlaces(pos.lat,pos.lon,materials);showLocatorPlaces(elements,materials);
   setLocatorNotice(materials.length?'Nearby recycler candidates are listed alongside today’s detected material groups. Call ahead to confirm what they accept.':'Nearby recycling candidates are shown; scan an item first to add a material-specific profile.');
