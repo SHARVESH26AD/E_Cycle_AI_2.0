@@ -61,7 +61,7 @@ async function loadAnalytics(){
   const cards=[['TOTAL SCANS',d.total_scans??d.scans??0,'saved inspections'],
    ['TOTAL PRODUCTS IDENTIFIED',d.total_products??d.detections??0,'e-waste items'],
    ['ESTIMATED E-WASTE WEIGHT',wr[0]+'–'+wr[1]+' kg','category-average estimate'],
-   ['ESTIMATED RECOVERY VALUE','₹'+Number(vr[0]).toLocaleString('en-IN')+'–₹'+Number(vr[1]).toLocaleString('en-IN'),'indicative material recovery value']];
+   ['ESTIMATED RUPEES SAVED','₹'+Number(vr[0]).toLocaleString('en-IN')+'–₹'+Number(vr[1]).toLocaleString('en-IN'),'potential recovery value · not cash received']];
   cards.forEach(([name,value,note])=>{const card=document.createElement('article');card.className='panel metric-card';const small=document.createElement('small');small.textContent=name;const strong=document.createElement('b');strong.textContent=value;const p=document.createElement('p');p.textContent=note;card.append(small,strong,p);host.append(card)});
   const summary=document.createElement('section');summary.className='panel analytics-summary';
   const h=document.createElement('h3');h.textContent='Recovery snapshot · today';summary.append(h);
