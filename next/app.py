@@ -50,6 +50,7 @@ def health():
         damage_detection=roboflow_ready,damage_models={
             "general_surface":os.getenv("DAMAGE_MODEL_ID","yolo-ykz5j/4"),
             "battery_specific":os.getenv("BATTERY_DAMAGE_MODEL_ID","ai-battery-project-13sip/1"),
+            "battery_type":os.getenv("BATTERY_TYPE_MODEL_ID","battery-types/6"),
             "cable_specific":os.getenv("CABLE_DAMAGE_MODEL_ID","cable-damage-fgyc1/2"),
             "pcb_specific":os.getenv("PCB_DAMAGE_MODEL_ID","pcb-inspector-wwqtq/pcb-ryqxj-tsr64-6-yolo11n-t1"),
             "pcb_trace_defects":os.getenv("PCB_DEFECT_MODEL_ID","pcb-defects-detection-gxn7r/1")},
@@ -486,6 +487,7 @@ def roboflow_damage_review(image_path, predictions):
     pcb_model=os.getenv("PCB_DAMAGE_MODEL_ID","pcb-inspector-wwqtq/pcb-ryqxj-tsr64-6-yolo11n-t1").strip()
     pcb_defect_model=os.getenv("PCB_DEFECT_MODEL_ID","pcb-defects-detection-gxn7r/1").strip()
     battery_damage_model=os.getenv("BATTERY_DAMAGE_MODEL_ID","ai-battery-project-13sip/1").strip()
+    battery_type_model=os.getenv("BATTERY_TYPE_MODEL_ID","battery-types/6").strip()
     cable_damage_model=os.getenv("CABLE_DAMAGE_MODEL_ID","cable-damage-fgyc1/2").strip()
     evidence=[]
     for item in predictions[:20]:
@@ -524,6 +526,8 @@ def roboflow_damage_review(image_path, predictions):
             is_battery=any(k in item_name for k in ("battery","cell"))
             is_cable=any(k in item_name for k in ("wire","cable","cord"))
             model_jobs=[("general surface-damage YOLO",generic_model,True)]
+            battery_type=None
+            battery_type_confidence=None
             if is_battery:
                 model_jobs.append(("battery swelling and damage YOLO",battery_damage_model,False))
             if is_cable:
@@ -551,6 +555,16 @@ def roboflow_damage_review(image_path, predictions):
                 except Exception as model_exc:
                     model_errors.append(model_label+" unavailable")
                     app.logger.warning("Damage model inference failed (%s): %s",model_label,type(model_exc).__name__)
+            if is_battery:
+                try:
+                    type_raw=_ROBOFLOW_CLIENT.infer(crop_path,model_id=battery_type_model)
+                    type_items=roboflow_predictions(type_raw)
+                    if type_items:
+                        best_type=max(type_items,key=lambda x:x.get("confidence",0))
+                        battery_type=str(best_type.get("name","")).replace("_"," ").strip()
+                        battery_type_confidence=round(float(best_type.get("confidence",0))*100,1)
+                except Exception as type_exc:
+                    app.logger.warning("Battery type YOLO unavailable: %s",type(type_exc).__name__)
             try:
                 os.unlink(crop_path)
             except OSError:
@@ -567,7 +581,8 @@ def roboflow_damage_review(image_path, predictions):
                 summary+=". "+"; ".join(model_errors)+"."
             evidence.append({"object":item.get("name","Electronic item"),"track_id":item.get("track_id"),
                 "model_status":status,"summary":summary,"location":locations,
-                "findings":findings,"models":[x[0]+" ("+x[1]+")" for x in model_jobs]})
+                "findings":findings,"battery_type":battery_type,"battery_type_confidence":battery_type_confidence,
+                "models":[x[0]+" ("+x[1]+")" for x in model_jobs]+(["battery type YOLO ("+battery_type_model+")"] if is_battery else [])})
         except Exception as exc:
             evidence.append({"object":item.get("name","Electronic item"),"track_id":item.get("track_id"),
                 "model_status":"crop unavailable","summary":"A per-component damage crop could not be processed; visual AI review remains available.",
