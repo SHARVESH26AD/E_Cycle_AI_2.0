@@ -720,11 +720,14 @@ def sanitize_ewaste_review(review):
         return "\n\n".join(kept)
     return "NO E-WASTE DETECTED: No electronic item was confidently identified. No non-electronic item was priced."
 
-def component_review(image_path, predictions, damage_evidence=None):
+def component_review(image_path, predictions, damage_evidence=None, language="English"):
     """Multimodal Gemini visual review; no OpenAI calls."""
     if not (os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY") or "").strip(): return None
     with open(image_path,"rb") as f: encoded=base64.b64encode(f.read()).decode("ascii")
-    prompt=("You are an e-waste-only inspector. Ignore people, faces, hands, clothing, furniture, pets, scenery and every non-electronic background object. NEVER assign rupee values to a person or non-electronic object. "
+    language=str(language or "English")
+    if language=="Auto": language="English"
+    prompt=("You are an e-waste-only inspector. Keep every field label in English for the interface parser, but write all field values and descriptions in "+language+". "
+    "Ignore people, faces, hands, clothing, furniture, pets, scenery and every non-electronic background object. NEVER assign rupee values to a person or non-electronic object. "
     "Report ONLY visible electronic waste, electrical/electronic components, cables, wires, plugs, sockets, chargers, adapters, batteries of all visible types, PCBs, chips, RAM, connectors, appliances and electronic devices. "
     "If no electronic waste is visible, output exactly: NO E-WASTE DETECTED: No electronic item is visible in this frame. Do not give any prices. "
     "For each electronic item, use a short, clean key-value report with one short line per field. "
@@ -773,7 +776,7 @@ def live_review():
     try:
         ewaste_predictions=[p for p in predictions[:20] if canonical_ewaste_label(p.get("name") or p.get("raw_label"))]
         damage_evidence=roboflow_damage_review(path,ewaste_predictions)
-        review=component_review(path,ewaste_predictions,damage_evidence)
+        review=component_review(path,ewaste_predictions,damage_evidence,request.form.get("language","English"))
         if not review:
             review = fallback_component_report(ewaste_predictions,damage_evidence) if ewaste_predictions else "NO E-WASTE DETECTED: No electronic item is visible in this frame."
         return jsonify(review=review,damage_evidence=damage_evidence,predictions=ewaste_predictions,
@@ -821,7 +824,7 @@ def analyze():
             notice="E-waste-only model output. Non-electronic classes are excluded."
             save_scan("local-yolo",predictions,quality,notice)
             damage_evidence=roboflow_damage_review(path,predictions)
-            components=component_review(path,predictions,damage_evidence)
+            components=component_review(path,predictions,damage_evidence,request.form.get("language","English"))
             if not components: components=fallback_component_report(predictions,damage_evidence)
             return jsonify(provider="local-yolo",predictions=predictions,quality_warnings=quality,notice=notice,component_insights=components,damage_evidence=damage_evidence,recovery_value=None)
         key=os.getenv("ROBOFLOW_API_KEY")
@@ -831,7 +834,7 @@ def analyze():
         notice="E-waste-only specialist model predictions; people and general objects are excluded."
         save_scan("roboflow",preds,quality,notice)
         damage_evidence=roboflow_damage_review(path,preds)
-        components=component_review(path,preds,damage_evidence)
+        components=component_review(path,preds,damage_evidence,request.form.get("language","English"))
         if not components: components=fallback_component_report(preds,damage_evidence)
         return jsonify(provider="roboflow",predictions=preds,quality_warnings=quality,notice=notice,component_insights=components,damage_evidence=damage_evidence,recovery_value=None)
     except Exception:
