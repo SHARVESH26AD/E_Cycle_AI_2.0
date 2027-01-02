@@ -142,7 +142,8 @@ def speak_audio():
             if target_script:
                 if not re.search(target_script,candidate):
                     return False
-                latin_words=re.findall(r"[A-Za-z]{3,}",candidate)
+                allowed_technical={"bot","yolo","ai","ewaste","waste","camera","coding"}
+                latin_words=[word.lower() for word in re.findall(r"[A-Za-z]{3,}",candidate) if word.lower() not in allowed_technical]
                 return len(latin_words)<=1
             return True
         if (os.getenv("GROQ_API_KEY") or "").strip():
