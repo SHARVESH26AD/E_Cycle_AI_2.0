@@ -232,14 +232,14 @@ function renderResult(d){
   const conf=document.createElement('span');conf.className='inspection-confidence';conf.textContent=(Number(p.confidence||0)*100).toFixed(0)+'% match';top.append(h,conf);card.append(top);
   const grid=document.createElement('div');grid.className='inspection-fields';
   field(grid,'WHAT IT IS',read(chunk,/(?:VISIBLE DESCRIPTION|DESCRIPTION)\s*[:—-]\s*([^\n]+)/i,'Electronic component identified by specialist YOLO.'));
-  field(grid,'MATERIAL INTELLIGENCE',p.material_type||read(chunk,/(?:MATERIAL INTELLIGENCE|LIKELY MATERIALS)\s*[:—-]\s*([^\n]+)/i,'Mixed electronic materials; exact composition is not verified by a camera.'));
+  field(grid,'MATERIAL INTELLIGENCE',read(chunk,/(?:MATERIAL INTELLIGENCE|LIKELY MATERIALS)\s*[:—-]\s*([^\n]+)/i,p.material_type||'Mixed electronic materials; exact composition is not verified by a camera.'));
   const weightRange=Array.isArray(p.estimated_weight_kg_range)?p.estimated_weight_kg_range:null;
   if(weightRange)field(grid,'ESTIMATED WEIGHT',weightRange[0]+'–'+weightRange[1]+' kg · category estimate');
   const damage=read(chunk,/(?:VISIBLE DAMAGE|DAMAGE OBSERVED|DAMAGE)\s*[:—-]\s*([^\n]+)/i,'No visible damage confirmed in this image; a close-up check is recommended.');
   const location=read(chunk,/(?:DAMAGE LOCATION|LOCATION OF DAMAGE|DAMAGED AREA)\s*[:—-]\s*([^\n]+)/i,'No damaged pixel region identified in this frame.');
   field(grid,'DAMAGE & LOCATION',damage+' · '+location);
-  field(grid,'RECOVERY',p.recovery_decision||read(chunk,/(?:CONDITION \/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\s*[:—-]\s*([^\n]+)/i,'Recyclable pending physical and safety inspection.'));
-  if(p.recommended_action)field(grid,'RECOMMENDED ACTION',p.recommended_action);
+  field(grid,'RECOVERY',read(chunk,/(?:CONDITION \/ ROUTE|RECOVERY DECISION|RECOVERABILITY|ROUTE)\s*[:—-]\s*([^\n]+)/i,p.recovery_decision||'Recyclable pending physical and safety inspection.'));
+  field(grid,'RECOMMENDED ACTION',read(chunk,/RECOMMENDED ACTION\s*[:—-]\s*([^\n]+)/i,p.recommended_action||'Keep dry and use an authorised e-waste recycler after safety checks.'));
   field(grid,'BEFORE DAMAGE VALUE',read(chunk,/(?:BEFORE DAMAGE VALUE|ORIGINAL\/NEW REPLACEMENT VALUE IN INDIA|NEW \/ REPLACEMENT INDICATIVE VALUE|BEFORE VALUE)\s*[:—-]\s*([^\n]+)/i,'Indicative estimate unavailable'),'price');
   field(grid,'AFTER DAMAGE VALUE',read(chunk,/(?:AFTER DAMAGE VALUE|CURRENT CONDITION-ADJUSTED RESALE VALUE|CONDITION-ADJUSTED RESALE INDICATIVE RANGE|AFTER VALUE|RECOVERY VALUE)\s*[:—-]\s*([^\n]+)/i,'Indicative estimate unavailable'),'price');
   const evidence=Array.isArray(d.damage_evidence)?d.damage_evidence[i]:null;
