@@ -296,15 +296,119 @@ async function trackFrame(){
  }catch(e){$('detectState').textContent='TRACKING ERROR';$('cameraOverlay').textContent='TRACKING INTERRUPTED';$('liveStatus').textContent='Live tracking request failed: '+(e?.message||'network or server error')+'. Check the connection and try again.'}
  finally{trackingBusy=false;$('video').parentElement.classList.remove('scanning')}
 }
-const savedLanguage=localStorage.getItem('ecycle-language')||'Auto';const savedSpeechLanguage=localStorage.getItem('ecycle-speech-language')||'Follow reply';const savedSpeak=localStorage.getItem('ecycle-speak')!=='false';speakReplies=savedSpeak;if($('language'))$('language').value=savedLanguage;if($('defaultLanguage'))$('defaultLanguage').value=savedLanguage;if($('speechLanguage'))$('speechLanguage').value=savedSpeechLanguage;if($('inspectionLanguage'))$('inspectionLanguage').value=localStorage.getItem('ecycle-inspection-language')||'English';if($('defaultSpeechLanguage'))$('defaultSpeechLanguage').value=savedSpeechLanguage;if($('settingsSpeak'))$('settingsSpeak').checked=savedSpeak;
-$('saveSettings').addEventListener('click',()=>{const language=$('defaultLanguage').value;const speechLanguage=$('defaultSpeechLanguage').value;localStorage.setItem('ecycle-language',language);localStorage.setItem('ecycle-speech-language',speechLanguage);localStorage.setItem('ecycle-speak',String($('settingsSpeak').checked));$('language').value=language;$('speechLanguage').value=speechLanguage;speakReplies=$('settingsSpeak').checked;$('settingsSaved').textContent='Preferences saved on this device.'});
-$('clearChat').addEventListener('click',()=>{history.length=0;localStorage.removeItem('ecycle-chat-history');$('messages').innerHTML='';const w=document.createElement('div');w.className='welcome';const mark=document.createElement('div');mark.className='welcome-mark';mark.textContent='✦';const title=document.createElement('h2');title.textContent='What would you like to explore?';const desc=document.createElement('p');desc.textContent="I'm here for your questions, ideas, and e-waste analysis.";const picks=document.createElement('div');picks.className='suggestions';['How does e-waste recycling work?','Explain the components in a laptop.','Help me understand YOLO tracking.'].forEach(label=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{$('message').value=label;$('message').focus()};picks.append(b)});w.append(mark,title,desc,picks);$('messages').append(w);setRobot('A fresh conversation. What shall we explore?')});
+const savedSpeak=localStorage.getItem('ecycle-speak')!=='false';speakReplies=savedSpeak;
+if($('inspectionLanguage'))$('inspectionLanguage').value=localStorage.getItem('ecycle-inspection-language')||'English';
+if($('settingsSpeak'))$('settingsSpeak').checked=savedSpeak;
+$('saveSettings').addEventListener('click',()=>{localStorage.setItem('ecycle-speak',String($('settingsSpeak').checked));speakReplies=$('settingsSpeak').checked;$('settingsSaved').textContent='English voice preference saved on this device.'});
+$('clearChat').addEventListener('click',()=>{history.length=0;localStorage.removeItem('ecycle-chat-history');$('messages').innerHTML='';const w=document.createElement('div');w.className='welcome';const mark=document.createElement('div');mark.className='welcome-mark';mark.textContent='✦';const title=document.createElement('h2');title.textContent='What would you like to explore?';const desc=document.createElement('p');desc.textContent="I'm here for your questions, ideas, and e-waste analysis.";const picks=document.createElement('div');picks.className='suggestions';['How does e-waste recycling work?','Explain the components in a laptop.','What material can be recovered from this item?'].forEach(label=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{$('message').value=label;$('message').focus()};picks.append(b)});w.append(mark,title,desc,picks);$('messages').append(w);setRobot('A fresh conversation. What shall we explore?')});
 $('refreshHistory').addEventListener('click',loadScanHistory);
-$('inspectionLanguage')?.addEventListener('change',async e=>{const language=e.target.value;localStorage.setItem('ecycle-inspection-language',language);lastLiveReviewAt=0;lastLiveReviewSignature='';if(!lastDetection)return;const original=lastDetection.component_insights||localYoloValueFallback(lastDetection.predictions||[]);const names=(lastDetection.general_predictions||[]).map(p=>p.name||'Common object');setRobot('Translating inspection details…');try{const r=await fetch('/api/translate-report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({report:original,language,object_names:names})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Translation unavailable');lastDetection.component_insights=data.report;if(Array.isArray(data.object_names))lastDetection.general_predictions.forEach((p,i)=>{p.display_name=data.object_names[i]||p.name});renderStableLiveResult(lastDetection,true);setRobot('Inspection details translated.');}catch(err){renderStableLiveResult(lastDetection,true);setRobot('Translation unavailable; original results are preserved. '+err.message);}});
+$('inspectionLanguage')?.addEventListener('change',async e=>{
+ const language=e.target.value;localStorage.setItem('ecycle-inspection-language',language);lastLiveReviewAt=0;lastLiveReviewSignature='';
+ if(!lastDetection)return;
+ const original=lastDetection.component_insights||localYoloValueFallback(lastDetection.predictions||[]);
+ const names=(lastDetection.general_predictions||[]).map(p=>p.name||'Common object');setRobot('Translating inspection details…');
+ try{const r=await fetch('/api/translate-report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({report:original,language,object_names:names})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Translation unavailable');lastDetection.component_insights=data.report;if(Array.isArray(data.object_names))lastDetection.general_predictions.forEach((p,i)=>{p.display_name=data.object_names[i]||p.name});renderStableLiveResult(lastDetection,true);setRobot('Inspection details translated.')}
+ catch(err){renderStableLiveResult(lastDetection,true);setRobot('Translation unavailable; original results are preserved. '+err.message)}
+});
 $('settingsSpeak').addEventListener('change',e=>{speakReplies=e.target.checked});
-fetch('/health/tts').then(r=>r.json()).then(v=>{if(v.ok){$('liveStatus').textContent+=' Tamil cloud voice synthesis endpoint passed its server-side audio test.'}else{$('liveStatus').textContent+=' Tamil cloud voice endpoint is currently unavailable; speech will not be silently replaced with English.'}}).catch(()=>{});
-fetch('/health').then(r=>r.json()).then(d=>{if(!d.chat){$('liveStatus').textContent='Camera preview is ready. Add a Groq or Gemini provider key to enable AI conversation.';document.querySelector('.chat-top small').textContent='AI provider key required'}else{document.querySelector('.chat-top small').textContent=(d.ai_provider||'AI')+' · configured';if(d.groq)$('liveStatus').textContent='Groq AI is configured for chat and vision.'}if(d.roboflow){if(d.damage_detection)$('liveStatus').textContent+=' Per-component damage YOLO models are configured; detections are experimental and need visual confirmation.';setInterval(trackFrame,2000)}else $('liveStatus').textContent+=' Add ROBOFLOW_API_KEY in Render to activate live object and damage detection.';if(d.groq)fetch('/health/providers').then(r=>r.json()).then(p=>{const top=document.querySelector('.chat-top small');if(p.groq_key_valid&&p.groq_text_model_available&&p.groq_vision_model_available){top.textContent='Groq key valid · models available';$('liveStatus').textContent+=' Groq key and configured models are available; provider quotas can still rate-limit requests.'}else if(p.groq_key_valid){top.textContent='Groq key valid · model check needed';$('liveStatus').textContent+=' Groq key is valid, but one or both configured model IDs are unavailable; Gemini remains the fallback.'}else{top.textContent='Groq key check failed · Gemini fallback';$('liveStatus').textContent+=' Groq key validation failed or the validation network is unavailable; Gemini fallback remains configured.'}}).catch(()=>{document.querySelector('.chat-top small').textContent='Groq configured · validation unavailable'})}).catch(()=>{});
 
+let recyclingMap=null,locatorMarkers=null,locatorPosition=null,locatorData=[];
+function setLocatorNotice(message,isError=false){const el=$('locatorNotice');if(el){el.textContent=message;el.classList.toggle('error',isError)}}
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function getBrowserLocation(){
+ return new Promise((resolve,reject)=>{
+  if(!navigator.geolocation)return reject(new Error('This browser does not support location access.'));
+  navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy}),
+   e=>reject(new Error(e.code===1?'Location permission was denied. Allow location access in your browser.':e.code===2?'Your current location is unavailable.':'Location request timed out.')),
+   {enableHighAccuracy:true,timeout:15000,maximumAge:120000});
+ });
+}
+function initRecyclingMap(lat,lon){
+ if(!window.L){setLocatorNotice('The interactive map did not load. Check your connection and reload.',true);return}
+ if(!recyclingMap){
+  recyclingMap=L.map('recyclingMap',{center:[lat,lon],zoom:12,zoomControl:true});
+  const standard=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
+  const dark=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
+  const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
+  const terrain=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenTopoMap, © OpenStreetMap'});
+  standard.addTo(recyclingMap);
+  L.control.layers({'Standard':standard,'Satellite':satellite,'Terrain':terrain,'Dark':dark},{},{collapsed:false}).addTo(recyclingMap);
+ }else{recyclingMap.setView([lat,lon],12)}
+ if(locatorMarkers)locatorMarkers.clearLayers();else locatorMarkers=L.layerGroup().addTo(recyclingMap);
+ L.circleMarker([lat,lon],{radius:9,color:'#71e7df',fillColor:'#71e7df',fillOpacity:.95,weight:2}).bindPopup('Your current location').addTo(locatorMarkers);
+ setTimeout(()=>recyclingMap.invalidateSize(),180);
+}
+function overpassQuery(lat,lon,radius){
+ return '[out:json][timeout:25];(nwr["amenity"="recycling"](around:'+radius+','+lat+','+lon+');nwr["amenity"="waste_disposal"](around:'+radius+','+lat+','+lon+');nwr["industrial"~"recycling|scrap_yard|waste"](around:'+radius+','+lat+','+lon+');nwr["shop"~"scrap|electronics"](around:'+radius+','+lat+','+lon+');nwr["recycling:electrical"="yes"](around:'+radius+','+lat+','+lon+');nwr["recycling:small_appliances"="yes"](around:'+radius+','+lat+','+lon+'););out center tags;';
+}
+async function fetchNearbyPlaces(lat,lon){
+ const query=overpassQuery(lat,lon,15000);let lastError=null;
+ for(const endpoint of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
+  try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(query)});if(!response.ok)throw new Error('Map data source returned HTTP '+response.status);const json=await response.json();return json.elements||[]}catch(e){lastError=e}
+ }
+ throw lastError||new Error('Nearby map data is temporarily unavailable.');
+}
+function placeType(tags){
+ const value=[tags.name,tags.amenity,tags.shop,tags.industrial,tags.recycling,tags['recycling:electrical']].filter(Boolean).join(' ').toLowerCase();
+ if(/electr|e-waste|electronic/.test(value))return 'Electronics / e-waste';
+ if(/scrap|metal/.test(value))return 'Scrap / metal recovery';
+ return 'Recycling facility';
+}
+function showLocatorPlaces(elements,materials){
+ const host=$('locatorResults');host.innerHTML='';locatorData=[];
+ const seen=new Set(),points=[];
+ (elements||[]).forEach(el=>{
+  const tags=el.tags||{},lat=el.lat??el.center?.lat,lon=el.lon??el.center?.lon;
+  if(!Number.isFinite(lat)||!Number.isFinite(lon))return;
+  const name=tags.name||tags.operator||tags.brand||'Unnamed recycling location';
+  const key=name.toLowerCase()+'|'+lat.toFixed(4)+'|'+lon.toFixed(4);if(seen.has(key))return;seen.add(key);
+  points.push({name,type:placeType(tags),lat,lon,tags});
+ });
+ locatorData=points;
+ if(locatorMarkers&&window.L){
+  locatorMarkers.clearLayers();
+  if(locatorPosition)L.circleMarker([locatorPosition.lat,locatorPosition.lon],{radius:9,color:'#71e7df',fillColor:'#71e7df',fillOpacity:.95}).bindPopup('Your current location').addTo(locatorMarkers);
+  points.forEach(p=>L.marker([p.lat,p.lon]).bindPopup('<b>'+escapeHtml(p.name)+'</b><br>'+escapeHtml(p.type)).addTo(locatorMarkers));
+ }
+ $('locatorResultCount').textContent=points.length+' mapped places · 15 km search radius';
+ $('mapStatus').textContent=points.length+' locations found';
+ if(!points.length){const empty=document.createElement('div');empty.className='empty-result';const b=document.createElement('b');b.textContent='No matching mapped locations found';const p=document.createElement('p');p.textContent='Try a wider area or contact your local authorised e-waste collection centre. Map coverage depends on public OpenStreetMap contributions.';empty.append(b,p);host.append(empty);return}
+ points.sort((a,b)=>Math.hypot(a.lat-locatorPosition.lat,a.lon-locatorPosition.lon)-Math.hypot(b.lat-locatorPosition.lat,b.lon-locatorPosition.lon));
+ points.forEach(p=>{
+  const card=document.createElement('article');card.className='locator-card';
+  const h=document.createElement('b');h.textContent=p.name;
+  const type=document.createElement('small');type.textContent=p.type;
+  const tags=document.createElement('p');tags.textContent=[p.tags.operator,p.tags.phone,p.tags.opening_hours].filter(Boolean).join(' · ')||'Confirm accepted materials and opening details before travelling.';
+  const distance=window.L?recyclingMap.distance([locatorPosition.lat,locatorPosition.lon],[p.lat,p.lon])/1000:0;
+  const dist=document.createElement('small');dist.textContent='About '+distance.toFixed(1)+' km straight-line distance';
+  const a=document.createElement('a');a.href='https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route='+locatorPosition.lat+','+locatorPosition.lon+';'+p.lat+','+p.lon;a.target='_blank';a.rel='noopener';a.textContent='Directions ↗';
+  card.append(h,type,tags,dist,a);host.append(card);
+ });
+}
+let locatorStarted=false;
+async function openLocator(){
+ if(locatorStarted&&locatorPosition){setTimeout(()=>recyclingMap?.invalidateSize(),150);return}
+ locatorStarted=true;setLocatorNotice('Requesting your location and checking today’s material profile…');
+ try{
+  const pos=await getBrowserLocation();
+  const analyticsResponse=await fetch('/api/analytics');if(!analyticsResponse.ok)throw new Error('Today’s analytics could not be loaded.');
+  const analytics=await analyticsResponse.json(),materials=(analytics.materials||[]).map(x=>x.name);
+  locatorPosition=pos;initRecyclingMap(pos.lat,pos.lon);
+  $('locatorMaterialSummary').textContent=materials.length?'Materials found today: '+materials.join(' · '):'No material profile yet. Scan an e-waste item to personalise results.';
+  $('mapStatus').textContent='Searching public map data…';
+  const elements=await fetchNearbyPlaces(pos.lat,pos.lon);showLocatorPlaces(elements,materials);
+  setLocatorNotice(materials.length?'Nearby recycler candidates are listed alongside today’s detected material groups. Call ahead to confirm what they accept.':'Nearby recycling candidates are shown; scan an item first to add a material-specific profile.');
+ }catch(e){locatorStarted=false;setLocatorNotice(e.message,true);$('mapStatus').textContent='Location or map search unavailable'}
+}
+$('locateMe')?.addEventListener('click',()=>{locatorStarted=false;openLocator()});
+$('refreshLocator')?.addEventListener('click',()=>{locatorStarted=false;openLocator()});
+fetch('/health').then(r=>r.json()).then(d=>{
+ if(!d.chat){$('liveStatus').textContent='Camera preview is ready. Connect a Groq or Gemini provider key to enable AI conversation.';document.querySelector('.chat-top small').textContent='AI provider key required'}
+ else{document.querySelector('.chat-top small').textContent=(d.ai_provider||'AI')+' · configured';if(d.groq)$('liveStatus').textContent='Groq AI is configured for English conversation and vision.'}
+ if(d.roboflow){if(d.damage_detection)$('liveStatus').textContent+=' Per-component damage YOLO models are configured; detections are experimental and need visual confirmation.';setInterval(trackFrame,2000)}
+ else $('liveStatus').textContent+=' Add ROBOFLOW_API_KEY to activate live object and damage detection.';
+ if(d.groq)fetch('/health/providers').then(r=>r.json()).then(p=>{const top=document.querySelector('.chat-top small');if(p.groq_key_valid&&p.groq_text_model_available&&p.groq_vision_model_available){top.textContent='Groq key valid · models available';$('liveStatus').textContent+=' Groq key and configured models are available; provider quotas can still rate-limit requests.'}else if(p.groq_key_valid){top.textContent='Groq key valid · model check needed'}else top.textContent='Groq key check failed · Gemini fallback'}).catch(()=>{});
+}).catch(()=>{document.querySelector('.chat-top small').textContent='AI status unavailable'});
 /* Subtle pointer-reactive 3D depth on interactive surfaces. */
 (function(){
  const targets=document.querySelectorAll('.feature-card,.stats article,.brand-mark,.feature-icon,.assistant-avatar,.robot-head,.hero-visual,.impact-strip,.primary,.secondary,.upload-btn,.icon-btn,.send-btn,.voice-btn,.attach-btn,.nav');
