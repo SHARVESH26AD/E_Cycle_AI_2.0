@@ -206,7 +206,7 @@ def apple_login():
     nonce=secrets.token_urlsafe(24)
     session["apple_state"]=state
     session["apple_nonce"]=nonce
-    query=urlencode({"client_id":os.getenv("APPLE_CLIENT_ID"),"redirect_uri":url_for("apple_callback",_external=True),
+    query=urlencode({"client_id":os.getenv("APPLE_CLIENT_ID"),"redirect_uri":os.getenv("PUBLIC_BASE_URL","https://e-cycle-ai-3-0.onrender.com").rstrip("/")+"/auth/apple/callback",
         "response_type":"code","response_mode":"query","scope":"name email","state":state,"nonce":nonce})
     return redirect("https://appleid.apple.com/auth/authorize?"+query)
 
