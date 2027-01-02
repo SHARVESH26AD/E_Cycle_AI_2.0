@@ -134,15 +134,27 @@ def speak_audio():
     if needs_translation:
         translated=False
         translation_contents=[{"role":"user","parts":[{"text":"Translate every word in this response naturally and faithfully into "+language_names.get(lang,lang)+". Do not leave English filler words inside the target-language sentence. Keep numbers and ₹ amounts unchanged. Render the brand name E BOT and acronyms such as AI and YOLO in the target script when natural, so the selected-language voice can pronounce them. Output only the translation.\n\n"+text}]}]
+        target_script=script_patterns.get(lang)
+        def valid_translation(candidate):
+            candidate=str(candidate or "").strip()
+            if not candidate or candidate.casefold()==text.casefold():
+                return False
+            if target_script:
+                return bool(re.search(target_script,candidate))
+            return True
         if (os.getenv("GROQ_API_KEY") or "").strip():
             try:
-                speech_text,_=groq_generate(translation_contents,"You are a precise multilingual translator.",500)
-                translated=bool(speech_text.strip())
+                candidate,_=groq_generate(translation_contents,"Translate the complete utterance. Output only natural fluent "+language_names.get(lang,lang)+". No English words unless they are proper nouns or numbers.",500)
+                if valid_translation(candidate):
+                    speech_text=candidate
+                    translated=True
             except Exception as exc: app.logger.warning("Groq speech translation failed: %s",type(exc).__name__)
         if not translated and (os.getenv("GEMINI_API_KEY") or "").strip():
             try:
-                speech_text,_=gemini_generate(translation_contents,"You are a precise multilingual translator.",500)
-                translated=bool(speech_text.strip())
+                candidate,_=gemini_generate(translation_contents,"Translate the complete utterance. Output only natural fluent "+language_names.get(lang,lang)+". No English words unless they are proper nouns or numbers.",500)
+                if valid_translation(candidate):
+                    speech_text=candidate
+                    translated=True
             except Exception as exc: app.logger.warning("Gemini speech translation failed: %s",type(exc).__name__)
         if not translated:
             try:
@@ -150,8 +162,10 @@ def speak_audio():
                 codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr","Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
                 tr=requests.get("https://translate.googleapis.com/translate_a/single",params={"client":"gtx","sl":"auto","tl":codes.get(lang,"en"),"dt":"t","q":text[:4500]},timeout=(4,9))
                 tr.raise_for_status()
-                speech_text="".join(part[0] for part in tr.json()[0] if part and part[0])
-                translated=bool(speech_text.strip())
+                candidate="".join(part[0] for part in tr.json()[0] if part and part[0])
+                if valid_translation(candidate):
+                    speech_text=candidate
+                    translated=True
             except Exception as exc: app.logger.warning("Public translation fallback failed: %s",type(exc).__name__)
         if not translated:
             return jsonify(error="Translation providers are temporarily unavailable. To avoid speaking a mixed-language sentence, speech was stopped.",fallback="unavailable",translation_required=True,language=lang),503
@@ -839,7 +853,7 @@ def sanitize_ewaste_review(review):
 
 def translate_report_values(report, language):
     """Translate all user-facing inspection values while retaining parser field keys and INR amounts."""
-    codes={"தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr",
+    codes={"English":"en","தமிழ்":"ta","हिन्दी":"hi","తెలుగు":"te","ಕನ್ನಡ":"kn","മലയാളം":"ml","বাংলা":"bn","मराठी":"mr",
            "Español":"es","Français":"fr","العربية":"ar","中文":"zh-CN","日本語":"ja"}
     code=codes.get(str(language or "English"))
     if not code or not report:
@@ -924,6 +938,20 @@ def component_review(image_path, predictions, damage_evidence=None, language="En
         return translate_report_values(fallback_component_report(predictions,damage_evidence),language)
 
 
+@app.post("/api/translate-report")
+@login_required
+def translate_report_api():
+    data=request.get_json(silent=True) or {}
+    report=str(data.get("report",""))[:12000]
+    language=str(data.get("language","English"))
+    if not report.strip():
+        return jsonify(error="No inspection report is available to translate."),400
+    translated=translate_report_values(report,language)
+    if language not in ("English","Auto") and translated==report:
+        return jsonify(error="Translation is temporarily unavailable. The original report has been kept.",translated=False,report=report),503
+    return jsonify(report=translated,translated=(translated!=report or language=="English"),language=language)
+
+
 @app.post("/api/live-review")
 @login_required
 def live_review():
@@ -948,7 +976,7 @@ def live_review():
             old_evidence=state["response"].get("damage_evidence",[])
             evidence_by_track={str(p.get("track_id")):e for p,e in zip(old_predictions,old_evidence)}
             cached["predictions"]=ewaste_predictions
-            cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached result pending refresh","summary":"No fresh damage refresh yet; previous visible-damage result is retained.","location":"Previous detected region retained until next damage scan."}) for p in ewaste_predictions]
+            cached["damage_evidence"]=[evidence_by_track.get(str(p.get("track_id")),{"model_status":"cached result pending refresh","summary":"No damage-model result is available for this tracked object in the current frame.","location":"No damage bounding box is available for this frame."}) for p in ewaste_predictions]
             cached["throttled"]=True
             return jsonify(cached)
         quick=translate_report_values(fallback_component_report(ewaste_predictions,[]),language) if ewaste_predictions else translate_report_values("NO E-WASTE DETECTED: No electronic item is visible in this frame.",language)
